@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -138,6 +138,8 @@ export default function OnboardingPage() {
   const router = useRouter();
   const {
     state,
+    hydrated,
+    auth,
     today,
     updateProfile,
     updatePreferences,
@@ -148,6 +150,7 @@ export default function OnboardingPage() {
     showToast,
   } = useWellness();
   const p = state.profile;
+  const didSyncProfile = useRef(false);
 
   const [step, setStep] = useState(Math.min(7, Math.max(1, p.onboardingStep || 1)));
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -203,6 +206,39 @@ export default function OnboardingPage() {
   // Step 7: Overrides
   const [customCalories, setCustomCalories] = useState<string>("");
   const [customWater, setCustomWater] = useState<string>("");
+
+  useEffect(() => {
+    if (!hydrated || auth.authLoading) return;
+    if (auth.isSupabaseReady && !auth.userId) {
+      router.replace("/welcome");
+      return;
+    }
+    if (!didSyncProfile.current) {
+      didSyncProfile.current = true;
+      setDisplayName(p.displayName);
+      setDateOfBirth(p.dateOfBirth);
+      setBiologicalSex(p.biologicalSex);
+      setUnitSystem(p.unitSystem);
+      setHeightCm(String(p.heightCm));
+      setTimezone(p.timezone);
+      setCurrentWeightKg(String(p.currentWeightKg));
+      setStartingWeightKg(String(p.startingWeightKg));
+      setTargetWeightKg(String(p.targetWeightKg));
+      setPrimaryGoal(p.primaryGoal);
+      setSecondaryGoals(p.secondaryGoals);
+      setActivityLevel(p.activityLevel);
+      setDietType(p.dietType);
+      setAllergies(p.allergies);
+      setAvoidText(p.foodsToAvoid.join(", "));
+      setMealFrequency(p.mealFrequency || 3);
+      setPreferredExerciseTime(p.preferredExerciseTime || "06:30");
+      setSleepBed(p.sleepScheduleBedtime || "22:30");
+      setSleepWake(p.sleepScheduleWake || "06:30");
+      setFastingEnabled(p.fastingEnabled);
+      setSafetyFlags(p.safetyFlags);
+      setStep(Math.min(7, Math.max(1, p.onboardingStep || 1)));
+    }
+  }, [hydrated, auth.authLoading, auth.isSupabaseReady, auth.userId, p, router]);
 
   const parsedAge = useMemo(() => calculateAgeYears(dateOfBirth), [dateOfBirth]);
   const parsedWeight = parseFloat(currentWeightKg) || 75;
@@ -421,6 +457,17 @@ export default function OnboardingPage() {
 
   const currentStepMeta = STEPS[step - 1];
 
+  if (!hydrated || auth.authLoading || (auth.isSupabaseReady && !auth.userId)) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-ink">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-forest text-white shadow-soft">
+          <Leaf size={22} />
+        </div>
+        <p className="mt-4 text-[13px] font-medium text-muted">Preparing your setup...</p>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-canvas text-ink">
       {/* Clean Distraction-Free Top Bar */}
@@ -442,13 +489,15 @@ export default function OnboardingPage() {
             <span className="hidden text-[12px] text-muted sm:inline">
               Step {step} of {STEPS.length}
             </span>
-            <button
-              type="button"
-              onClick={handleSaveAndExit}
-              className="rounded-xl border border-line bg-white px-3.5 py-1.5 text-[12px] font-medium text-muted transition hover:border-sage hover:text-ink"
-            >
-              Save & exit
-            </button>
+            {p.onboardingCompleted && (
+              <button
+                type="button"
+                onClick={handleSaveAndExit}
+                className="rounded-xl border border-line bg-white px-3.5 py-1.5 text-[12px] font-medium text-muted transition hover:border-sage hover:text-ink"
+              >
+                Save & exit
+              </button>
+            )}
           </div>
         </div>
       </header>

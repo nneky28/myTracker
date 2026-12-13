@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Leaf, ShieldCheck, Smartphone, Utensils } from "lucide-react";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function WelcomePage() {
+  const supabaseReady = isSupabaseConfigured();
   return (
     <main className="min-h-screen bg-canvas px-5 py-10 text-ink sm:px-8">
       <div className="mx-auto max-w-4xl">
@@ -47,12 +49,21 @@ export default function WelcomePage() {
               >
                 Create account <ArrowRight size={15} />
               </Link>
-              <Link
-                href="/"
-                className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-5 py-3 text-[13px] font-semibold text-forest transition hover:border-sage"
-              >
-                Open dashboard (Local mode)
-              </Link>
+              {supabaseReady ? (
+                <Link
+                  href="/auth/sign-in"
+                  className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-5 py-3 text-[13px] font-semibold text-forest transition hover:border-sage"
+                >
+                  Sign in
+                </Link>
+              ) : (
+                <Link
+                  href="/onboarding"
+                  className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-5 py-3 text-[13px] font-semibold text-forest transition hover:border-sage"
+                >
+                  Get started (Local mode)
+                </Link>
+              )}
             </div>
           </div>
 

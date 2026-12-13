@@ -395,7 +395,7 @@ export async function pullRemoteState(
       };
     }
 
-    if (mealsRes.data && mealsRes.data.length > 0) {
+    if (mealsRes.data) {
       patch.meals = mealsRes.data.map((m) => ({
         id: m.id,
         mealType: m.meal_type,
@@ -411,7 +411,9 @@ export async function pullRemoteState(
           servingLabel: String(it.serving_unit),
           servingUnit: String(it.serving_unit),
           gramsEquivalent: Number(it.grams_equivalent ?? 100),
-          verificationStatus: (it.verification_status as MealEntry["items"][0]["verificationStatus"]) ?? "recipe_estimate",
+          verificationStatus:
+            (it.verification_status as MealEntry["items"][0]["verificationStatus"]) ??
+            "recipe_estimate",
           nutrients: {
             calories: Number(it.calories_kcal),
             protein: Number(it.protein_g),
@@ -423,7 +425,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (waterRes.data && waterRes.data.length > 0) {
+    if (waterRes.data) {
       patch.waterLogs = waterRes.data.map((w) => ({
         id: w.id,
         amountMl: Number(w.amount_ml),
@@ -432,7 +434,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (weightRes.data && weightRes.data.length > 0) {
+    if (weightRes.data) {
       patch.weightLogs = weightRes.data.map((w) => ({
         id: w.id,
         weightKg: Number(w.weight_kg),
@@ -442,7 +444,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (measRes.data && measRes.data.length > 0) {
+    if (measRes.data) {
       patch.measurements = measRes.data.map((m) => ({
         id: m.id,
         loggedAt: m.logged_at,
@@ -458,7 +460,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (workoutsRes.data && workoutsRes.data.length > 0) {
+    if (workoutsRes.data) {
       patch.workouts = workoutsRes.data.map((w) => ({
         id: w.id,
         category: w.category,
@@ -475,7 +477,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (fastRes.data && fastRes.data.length > 0) {
+    if (fastRes.data) {
       patch.fastingSessions = fastRes.data.map((f) => ({
         id: f.id,
         preset: f.preset,
@@ -487,7 +489,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (sleepRes.data && sleepRes.data.length > 0) {
+    if (sleepRes.data) {
       patch.sleepLogs = sleepRes.data.map((s) => ({
         id: s.id,
         bedtime: s.bedtime,
@@ -499,7 +501,7 @@ export async function pullRemoteState(
       }));
     }
 
-    if (goalsRes.data && goalsRes.data.length > 0) {
+    if (goalsRes.data) {
       patch.goals = goalsRes.data.map((g) => ({
         id: g.id,
         goalType: g.goal_type,
@@ -518,6 +520,18 @@ export async function pullRemoteState(
         sleepTargetHours: g.sleep_target_hours ? Number(g.sleep_target_hours) : undefined,
         note: g.note ?? undefined,
       }));
+    }
+
+    // Keep currentWeightKg & startingWeightKg aligned with the user's real weight logs
+    if (patch.profile && patch.weightLogs && patch.weightLogs.length > 0) {
+      patch.profile.currentWeightKg = patch.weightLogs[0].weightKg;
+      patch.profile.startingWeightKg = patch.weightLogs[patch.weightLogs.length - 1].weightKg;
+    }
+    if (patch.profile && patch.goals) {
+      const bodyGoal = patch.goals.find((g) => g.goalType === "body" && g.status === "active");
+      if (bodyGoal?.targetWeightKg) {
+        patch.profile.targetWeightKg = bodyGoal.targetWeightKg;
+      }
     }
 
     return patch;

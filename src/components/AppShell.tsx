@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Apple,
@@ -46,8 +46,44 @@ interface AppShellProps {
 
 export function AppShell({ title, subtitle, action, children }: AppShellProps) {
   const pathname = usePathname();
-  const { state, today, auth, syncStatus, pendingSyncCount, toastMessage } = useWellness();
+  const router = useRouter();
+  const { state, hydrated, today, auth, syncStatus, pendingSyncCount, toastMessage } = useWellness();
   const initial = (state.profile.displayName || "M").trim().charAt(0).toUpperCase();
+
+  useEffect(() => {
+    if (!hydrated || auth.authLoading) return;
+    if (auth.isSupabaseReady && !auth.userId) {
+      router.replace("/welcome");
+      return;
+    }
+    if (!state.profile.onboardingCompleted && pathname !== "/onboarding") {
+      router.replace("/onboarding");
+    }
+  }, [
+    hydrated,
+    auth.authLoading,
+    auth.isSupabaseReady,
+    auth.userId,
+    state.profile.onboardingCompleted,
+    pathname,
+    router,
+  ]);
+
+  if (
+    !hydrated ||
+    auth.authLoading ||
+    (auth.isSupabaseReady && !auth.userId) ||
+    (!state.profile.onboardingCompleted && pathname !== "/onboarding")
+  ) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-ink">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-forest text-white shadow-soft">
+          <Leaf size={22} />
+        </div>
+        <p className="mt-4 text-[13px] font-medium text-muted">Loading your wellness space...</p>
+      </div>
+    );
+  }
 
   const syncLabel =
     syncStatus === "syncing"

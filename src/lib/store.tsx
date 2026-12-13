@@ -21,9 +21,7 @@ import type {
 import { CURATED_FOODS } from "@/data/foods";
 import {
   calculateDailyTargets,
-  calculateFoodNutrientsForServing,
   getLocalDateString,
-  shiftLocalDate,
 } from "@/lib/nutrition-engine";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { idbGet, idbSet, queueList, queuePush, type QueuedSyncOp } from "@/lib/idb";
@@ -34,39 +32,25 @@ import {
   type SyncStatus,
 } from "@/lib/supabase/sync-service";
 
-const STORAGE_KEY = "myfit_companion_state_v1";
+const STORAGE_KEY_PREFIX = "myfit_companion_state_v2";
 
-function buildInitialState(): AppDataState {
+function buildEmptyState(userId = "local-user", displayName = "", email?: string): AppDataState {
   const timezone = "Africa/Lagos";
-  const today = getLocalDateString(new Date(), timezone);
-  const d1 = shiftLocalDate(today, -1);
-  const d3 = shiftLocalDate(today, -3);
-  const d6 = shiftLocalDate(today, -6);
-  const d10 = shiftLocalDate(today, -10);
-
-  const moiMoi = CURATED_FOODS.find((f) => f.id === "ng-moi-moi")!;
-  const jollof = CURATED_FOODS.find((f) => f.id === "ng-jollof-rice")!;
-  const chicken = CURATED_FOODS.find((f) => f.id === "ng-grilled-chicken")!;
-  const watermelon = CURATED_FOODS.find((f) => f.id === "ng-watermelon")!;
-
-  const moiMoiCalc = calculateFoodNutrientsForServing(moiMoi, moiMoi.servings[0], 1.5);
-  const jollofCalc = calculateFoodNutrientsForServing(jollof, jollof.servings[1], 1);
-  const chickenCalc = calculateFoodNutrientsForServing(chicken, chicken.servings[0], 1);
-  const melonCalc = calculateFoodNutrientsForServing(watermelon, watermelon.servings[0], 1);
 
   const profile: UserProfile = {
-    id: "local-user",
-    displayName: "Nneka",
-    dateOfBirth: "1994-06-15",
+    id: userId,
+    email,
+    displayName,
+    dateOfBirth: "1995-01-01",
     biologicalSex: "female",
-    heightCm: 166,
-    currentWeightKg: 82.4,
-    startingWeightKg: 85.0,
-    targetWeightKg: 68.0,
+    heightCm: 165,
+    currentWeightKg: 70,
+    startingWeightKg: 70,
+    targetWeightKg: 65,
     unitSystem: "metric",
     timezone,
     primaryGoal: "lose_weight",
-    secondaryGoals: ["improve_eating_habits"],
+    secondaryGoals: [],
     activityLevel: "lightly_active",
     dietType: "Nigerian & balanced",
     allergies: [],
@@ -80,16 +64,6 @@ function buildInitialState(): AppDataState {
     onboardingCompleted: false,
     onboardingStep: 1,
   };
-
-  const targets = calculateDailyTargets({
-    weightKg: profile.currentWeightKg,
-    heightCm: profile.heightCm,
-    dateOfBirth: profile.dateOfBirth,
-    biologicalSex: profile.biologicalSex,
-    activityLevel: profile.activityLevel,
-    primaryGoal: profile.primaryGoal,
-    safetyFlags: profile.safetyFlags,
-  });
 
   return {
     profile,
@@ -109,224 +83,23 @@ function buildInitialState(): AppDataState {
         { id: "rem_4", type: "sleep", label: "Wind-down for sleep", enabled: false, timeLocal: "22:00" },
       ],
     },
-    goals: [
-      {
-        id: "goal_nutrition_1",
-        goalType: "nutrition",
-        title: "Daily nutrition & energy target",
-        status: "active",
-        effectiveFrom: d10,
-        dailyCalorieTarget: targets.calorieTarget,
-        proteinTargetG: targets.proteinG,
-        carbsTargetG: targets.carbsG,
-        fatTargetG: targets.fatG,
-        fibreTargetG: targets.fibreG,
-        note: "Conservative sustainable deficit based on Mifflin-St Jeor estimate.",
-      },
-      {
-        id: "goal_body_1",
-        goalType: "body",
-        title: "Steady weight goal",
-        status: "active",
-        effectiveFrom: d10,
-        targetWeightKg: 68,
-        note: "Focus on consistent habits rather than daily scale fluctuations.",
-      },
-      {
-        id: "goal_hydration_1",
-        goalType: "hydration",
-        title: "Daily hydration goal",
-        status: "active",
-        effectiveFrom: d10,
-        dailyWaterTargetMl: targets.waterMl,
-      },
-      {
-        id: "goal_activity_1",
-        goalType: "activity",
-        title: "Weekly movement goal",
-        status: "active",
-        effectiveFrom: d10,
-        weeklyWorkoutTarget: 4,
-      },
-      {
-        id: "goal_sleep_1",
-        goalType: "lifestyle",
-        title: "Restorative sleep routine",
-        status: "active",
-        effectiveFrom: d10,
-        sleepTargetHours: 7.5,
-      },
-    ],
+    goals: [],
     customFoods: [],
     recipes: [],
     mealPlans: [],
-    meals: [
-      {
-        id: "meal_seed_1",
-        mealType: "breakfast",
-        name: "Moi moi breakfast",
-        loggedAt: `${today}T08:30:00.000Z`,
-        localDate: today,
-        items: [
-          {
-            id: "mi_1",
-            foodId: moiMoi.id,
-            foodVersion: moiMoi.version,
-            foodName: moiMoi.name,
-            quantity: 1.5,
-            servingLabel: moiMoi.servings[0].label,
-            servingUnit: moiMoi.servings[0].unit,
-            gramsEquivalent: moiMoiCalc.gramsEquivalent,
-            nutrients: moiMoiCalc.nutrients,
-            verificationStatus: moiMoi.verificationStatus,
-          },
-        ],
-      },
-      {
-        id: "meal_seed_2",
-        mealType: "lunch",
-        name: "Jollof rice & grilled chicken",
-        loggedAt: `${today}T13:15:00.000Z`,
-        localDate: today,
-        items: [
-          {
-            id: "mi_2",
-            foodId: jollof.id,
-            foodVersion: jollof.version,
-            foodName: jollof.name,
-            quantity: 1,
-            servingLabel: jollof.servings[1].label,
-            servingUnit: jollof.servings[1].unit,
-            gramsEquivalent: jollofCalc.gramsEquivalent,
-            nutrients: jollofCalc.nutrients,
-            verificationStatus: jollof.verificationStatus,
-          },
-          {
-            id: "mi_3",
-            foodId: chicken.id,
-            foodVersion: chicken.version,
-            foodName: chicken.name,
-            quantity: 1,
-            servingLabel: chicken.servings[0].label,
-            servingUnit: chicken.servings[0].unit,
-            gramsEquivalent: chickenCalc.gramsEquivalent,
-            nutrients: chickenCalc.nutrients,
-            verificationStatus: chicken.verificationStatus,
-          },
-        ],
-      },
-      {
-        id: "meal_seed_3",
-        mealType: "snack",
-        name: "Fresh watermelon",
-        loggedAt: `${today}T15:40:00.000Z`,
-        localDate: today,
-        items: [
-          {
-            id: "mi_4",
-            foodId: watermelon.id,
-            foodVersion: watermelon.version,
-            foodName: watermelon.name,
-            quantity: 1,
-            servingLabel: watermelon.servings[0].label,
-            servingUnit: watermelon.servings[0].unit,
-            gramsEquivalent: melonCalc.gramsEquivalent,
-            nutrients: melonCalc.nutrients,
-            verificationStatus: watermelon.verificationStatus,
-          },
-        ],
-      },
-    ],
-    waterLogs: [
-      { id: "w_1", amountMl: 500, loggedAt: `${today}T07:45:00.000Z`, localDate: today },
-      { id: "w_2", amountMl: 330, loggedAt: `${today}T11:20:00.000Z`, localDate: today },
-      { id: "w_3", amountMl: 500, loggedAt: `${today}T14:30:00.000Z`, localDate: today },
-      { id: "w_4", amountMl: 1800, loggedAt: `${d1}T18:00:00.000Z`, localDate: d1 },
-    ],
-    weightLogs: [
-      { id: "wt_1", weightKg: 85.0, loggedAt: `${d10}T07:00:00.000Z`, localDate: d10, note: "Starting point" },
-      { id: "wt_2", weightKg: 84.1, loggedAt: `${d6}T07:10:00.000Z`, localDate: d6, note: "Feeling more hydrated" },
-      { id: "wt_3", weightKg: 83.2, loggedAt: `${d3}T07:05:00.000Z`, localDate: d3 },
-      { id: "wt_4", weightKg: 82.4, loggedAt: `${today}T07:15:00.000Z`, localDate: today, note: "Morning check-in" },
-    ],
-    measurements: [
-      {
-        id: "bm_1",
-        loggedAt: `${d10}T07:30:00.000Z`,
-        localDate: d10,
-        waistCm: 92,
-        hipsCm: 110,
-        chestCm: 98,
-        note: "Baseline measurements",
-      },
-      {
-        id: "bm_2",
-        loggedAt: `${today}T07:30:00.000Z`,
-        localDate: today,
-        waistCm: 90.5,
-        hipsCm: 109,
-        chestCm: 97.5,
-        note: "Steady progress",
-      },
-    ],
-    workouts: [
-      {
-        id: "wo_1",
-        category: "walking",
-        name: "Brisk morning walk",
-        loggedAt: `${d3}T07:00:00.000Z`,
-        localDate: d3,
-        durationMinutes: 35,
-        intensity: "moderate",
-        estimatedCaloriesKcal: 168,
-        distanceKm: 3.1,
-        steps: 4200,
-        exercises: [],
-        notes: "Felt energised afterwards",
-      },
-      {
-        id: "wo_2",
-        category: "home_workout",
-        name: "Low-impact full body circuit",
-        loggedAt: `${d1}T18:00:00.000Z`,
-        localDate: d1,
-        durationMinutes: 30,
-        intensity: "moderate",
-        estimatedCaloriesKcal: 226,
-        exercises: [
-          { id: "ex_1", name: "Bodyweight squats", sets: 3, reps: 15 },
-          { id: "ex_2", name: "Glute bridges", sets: 3, reps: 15 },
-          { id: "ex_3", name: "Incline push-ups", sets: 3, reps: 10 },
-        ],
-      },
-    ],
-    fastingSessions: [
-      {
-        id: "fs_1",
-        preset: "14:10",
-        plannedHours: 14,
-        startedAt: `${d1}T20:00:00.000Z`,
-        endedAt: `${today}T10:00:00.000Z`,
-        status: "completed",
-        note: "Comfortable overnight fast",
-      },
-    ],
-    sleepLogs: [
-      {
-        id: "sl_1",
-        bedtime: `${d1}T22:45:00.000Z`,
-        wakeTime: `${today}T06:20:00.000Z`,
-        localDate: today,
-        durationMinutes: 455,
-        quality: 4,
-        note: "Woke up rested",
-      },
-    ],
+    meals: [],
+    waterLogs: [],
+    weightLogs: [],
+    measurements: [],
+    workouts: [],
+    fastingSessions: [],
+    sleepLogs: [],
   };
 }
 
 interface AuthSessionInfo {
   isSupabaseReady: boolean;
+  authLoading: boolean;
   userEmail: string | null;
   userId: string | null;
 }
@@ -396,10 +169,13 @@ interface WellnessContextValue {
 const WellnessContext = createContext<WellnessContextValue | null>(null);
 
 export function WellnessProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AppDataState>(() => buildInitialState());
+  const supabaseReady = isSupabaseConfigured();
+  const [state, setState] = useState<AppDataState>(() => buildEmptyState());
   const [hydrated, setHydrated] = useState(false);
+  const [storageKey, setStorageKey] = useState(`${STORAGE_KEY_PREFIX}_local`);
   const [auth, setAuth] = useState<AuthSessionInfo>({
-    isSupabaseReady: isSupabaseConfigured(),
+    isSupabaseReady: supabaseReady,
+    authLoading: supabaseReady,
     userEmail: null,
     userId: null,
   });
@@ -416,19 +192,13 @@ export function WellnessProvider({ children }: { children: React.ReactNode }) {
     toastTimer.current = setTimeout(() => setToastMessage(null), 2600);
   }, []);
 
-  // Load state from IndexedDB (falling back / migrating from localStorage)
+  // Load local-only state when Supabase is NOT configured
   useEffect(() => {
+    if (supabaseReady) return;
     let mounted = true;
     (async () => {
       try {
-        let saved = await idbGet<AppDataState>(STORAGE_KEY);
-        if (!saved && typeof window !== "undefined") {
-          const legacy = window.localStorage.getItem(STORAGE_KEY);
-          if (legacy) {
-            saved = JSON.parse(legacy) as AppDataState;
-            await idbSet(STORAGE_KEY, saved);
-          }
-        }
+        const saved = await idbGet<AppDataState>(`${STORAGE_KEY_PREFIX}_local`);
         if (mounted && saved && saved.profile && Array.isArray(saved.meals)) {
           setState({
             ...saved,
@@ -436,10 +206,8 @@ export function WellnessProvider({ children }: { children: React.ReactNode }) {
             mealPlans: Array.isArray(saved.mealPlans) ? saved.mealPlans : [],
           });
         }
-        const pending = await queueList();
-        if (mounted) setPendingSyncCount(pending.length);
       } catch {
-        // Keep initial state
+        // Keep clean empty state
       } finally {
         if (mounted) setHydrated(true);
       }
@@ -447,13 +215,13 @@ export function WellnessProvider({ children }: { children: React.ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [supabaseReady]);
 
-  // Persist state asynchronously to IndexedDB
+  // Persist state asynchronously to user-scoped IndexedDB key
   useEffect(() => {
     if (!hydrated) return;
-    void idbSet(STORAGE_KEY, state);
-  }, [state, hydrated]);
+    void idbSet(storageKey, state);
+  }, [state, hydrated, storageKey]);
 
   const syncNow = useCallback(async () => {
     const supabase = createClient();
@@ -497,36 +265,69 @@ export function WellnessProvider({ children }: { children: React.ReactNode }) {
     [auth.userId, syncNow]
   );
 
-  // Supabase auth listener + initial cloud pull + online auto-flush
+  // Supabase auth listener + initial user-scoped cache & cloud pull + online auto-flush
   useEffect(() => {
     const supabase = createClient();
     if (!supabase) return;
 
-    const handleSession = async (userId: string | null, email: string | null) => {
-      setAuth({ isSupabaseReady: true, userEmail: email, userId });
+    const handleSession = async (
+      userId: string | null,
+      email: string | null,
+      metaName?: string
+    ) => {
       if (!userId) {
+        setAuth({ isSupabaseReady: true, authLoading: false, userEmail: null, userId: null });
+        setState(buildEmptyState());
         setSyncStatus("local");
+        setHydrated(true);
         return;
       }
+
+      const userKey = `${STORAGE_KEY_PREFIX}_${userId}`;
+      setStorageKey(userKey);
       setSyncStatus("syncing");
+
+      const baseEmpty = buildEmptyState(
+        userId,
+        metaName || (email ? email.split("@")[0] : ""),
+        email ?? undefined
+      );
+      const cached = await idbGet<AppDataState>(userKey);
+      const startingState: AppDataState =
+        cached && cached.profile
+          ? {
+              ...cached,
+              recipes: Array.isArray(cached.recipes) ? cached.recipes : [],
+              mealPlans: Array.isArray(cached.mealPlans) ? cached.mealPlans : [],
+            }
+          : baseEmpty;
+
       await flushSyncQueue(supabase, userId);
-      const remotePatch = await pullRemoteState(supabase, userId, stateRef.current);
-      if (remotePatch) {
-        setState((prev) => ({ ...prev, ...remotePatch }));
-      }
+      const remotePatch = await pullRemoteState(supabase, userId, startingState);
+      const merged: AppDataState = remotePatch ? { ...startingState, ...remotePatch } : startingState;
+
+      setState(merged);
+      setAuth({ isSupabaseReady: true, authLoading: false, userEmail: email, userId });
       const remaining = (await queueList()).length;
       setPendingSyncCount(remaining);
       setSyncStatus(remaining > 0 ? "offline_queued" : "synced");
+      setHydrated(true);
     };
 
     supabase.auth.getUser().then(({ data }) => {
-      void handleSession(data.user?.id ?? null, data.user?.email ?? null);
+      const u = data.user;
+      const metaName =
+        typeof u?.user_metadata?.name === "string" ? u.user_metadata.name : undefined;
+      void handleSession(u?.id ?? null, u?.email ?? null, metaName);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      void handleSession(session?.user?.id ?? null, session?.user?.email ?? null);
+      const u = session?.user;
+      const metaName =
+        typeof u?.user_metadata?.name === "string" ? u.user_metadata.name : undefined;
+      void handleSession(u?.id ?? null, u?.email ?? null, metaName);
     });
 
     const onOnline = () => {
@@ -978,16 +779,17 @@ export function WellnessProvider({ children }: { children: React.ReactNode }) {
   }, [state.meals]);
 
   const resetLocalData = useCallback(() => {
-    const fresh = buildInitialState();
+    const fresh = buildEmptyState(auth.userId ?? "local-user", state.profile.displayName, state.profile.email);
     setState(fresh);
-    void idbSet(STORAGE_KEY, fresh);
-    showToast("Local data reset");
-  }, [showToast]);
+    void idbSet(storageKey, fresh);
+    showToast("Local data cleared");
+  }, [auth.userId, state.profile.displayName, state.profile.email, storageKey, showToast]);
 
   const signOut = useCallback(async () => {
     const supabase = createClient();
     if (supabase) await supabase.auth.signOut();
-    setAuth((prev) => ({ ...prev, userEmail: null, userId: null }));
+    setAuth((prev) => ({ ...prev, authLoading: false, userEmail: null, userId: null }));
+    setState(buildEmptyState());
     setSyncStatus("local");
     showToast("Signed out");
   }, [showToast]);
