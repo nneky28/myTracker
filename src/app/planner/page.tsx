@@ -116,7 +116,7 @@ export default function MealPlannerPage() {
       }
     >
       {/* 7-Day Selector */}
-      <div className="mb-6 grid grid-cols-7 gap-2">
+      <div className="mb-5 grid grid-cols-7 gap-1 sm:gap-2">
         {weekDates.map((d) => {
           const isSelected = d.dateStr === selectedDate;
           const count = state.mealPlans.filter((p) => p.planDate === d.dateStr).length;
@@ -124,16 +124,16 @@ export default function MealPlannerPage() {
             <button
               key={d.dateStr}
               onClick={() => setSelectedDate(d.dateStr)}
-              className={`flex flex-col items-center rounded-2xl border py-3 transition ${
+              className={`flex flex-col items-center rounded-xl border py-2 transition sm:rounded-2xl sm:py-3 ${
                 isSelected
                   ? "border-forest bg-forest text-white"
                   : "border-line bg-white text-ink hover:border-sage"
               }`}
             >
-              <span className={`text-[10px] ${isSelected ? "text-[#C6D5C9]" : "text-muted"}`}>
-                {d.dayName}
+              <span className={`text-[9px] sm:text-[10px] ${isSelected ? "text-[#C6D5C9]" : "text-muted"}`}>
+                {d.dayName.slice(0, 2)}
               </span>
-              <span className="mt-0.5 text-[15px] font-semibold">{d.dayNum}</span>
+              <span className="mt-0.5 text-[13px] font-semibold sm:text-[15px]">{d.dayNum}</span>
               <span
                 className={`mt-1 h-1.5 w-1.5 rounded-full ${
                   count > 0 ? (isSelected ? "bg-[#C4D7B9]" : "bg-forest") : "bg-transparent"

@@ -20,7 +20,6 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { useWellness } from "@/lib/store";
 import { FOOD_CATEGORIES, searchFoods } from "@/data/foods";
-import { parseNaturalMealText, type ParsedMealProposal } from "@/lib/natural-meal-parser";
 import {
   calculateFoodNutrientsForServing,
   calculateRecipeNutrients,
@@ -30,6 +29,7 @@ import {
   sumMealNutrients,
   sumNutrients,
 } from "@/lib/nutrition-engine";
+import { parseNaturalMealText, type ParsedMealProposal } from "@/lib/natural-meal-parser";
 import type {
   FoodCategory,
   FoodRecord,
@@ -45,6 +45,13 @@ const MEAL_TYPES: { value: MealType; label: string }[] = [
   { value: "dinner", label: "Dinner" },
   { value: "snack", label: "Snack" },
   { value: "other", label: "Other" },
+];
+
+const QUICK_CALORIE_PRESETS = [
+  { label: "Light snack", kcal: 220, protein: 8, carbs: 26, fat: 8, fibre: 2 },
+  { label: "Light meal", kcal: 380, protein: 20, carbs: 42, fat: 12, fibre: 4 },
+  { label: "Medium plate", kcal: 560, protein: 28, carbs: 62, fat: 18, fibre: 5 },
+  { label: "Full plate", kcal: 780, protein: 36, carbs: 85, fat: 26, fibre: 6 },
 ];
 
 export default function NutritionPage() {
@@ -74,32 +81,32 @@ export default function NutritionPage() {
   const [mealType, setMealType] = useState<MealType>("lunch");
   const [mealNote, setMealNote] = useState("");
 
+  // Dynamic "Log any food" modal (for foods outside the catalogue, e.g. "Rice and chicken sauce")
+  const [showQuickAnyModal, setShowQuickAnyModal] = useState(false);
+  const [anyFoodName, setAnyFoodName] = useState("");
+  const [anyServingLabel, setAnyServingLabel] = useState("1 plate");
+  const [anyCalories, setAnyCalories] = useState("560");
+  const [anyProtein, setAnyProtein] = useState("28");
+  const [anyCarbs, setAnyCarbs] = useState("62");
+  const [anyFat, setAnyFat] = useState("18");
+  const [anyFibre, setAnyFibre] = useState("4");
+  const [anyMealType, setAnyMealType] = useState<MealType>("lunch");
+  const [anySaveCustom, setAnySaveCustom] = useState(true);
+  const [anyCategory, setAnyCategory] = useState<FoodCategory>("Rice and grains");
+
   // Multi-item plate builder
   const [plateItems, setPlateItems] = useState<MealItem[]>([]);
   const [plateName, setPlateName] = useState("");
 
-  // Smart natural-language meal parser (requires explicit confirmation)
+  // Smart natural-language meal parser
   const [nlpText, setNlpText] = useState("");
   const [nlpProposal, setNlpProposal] = useState<ParsedMealProposal | null>(null);
 
   // In-place meal editing
   const [editingMeal, setEditingMeal] = useState<MealEntry | null>(null);
 
-  // Custom food modal state
-  const [showCustomForm, setShowCustomForm] = useState(false);
-  const [cfName, setCfName] = useState("");
-  const [cfCategory, setCfCategory] = useState<FoodCategory>("Snacks and local foods");
-  const [cfServingLabel, setCfServingLabel] = useState("1 serving");
-  const [cfServingGrams, setCfServingGrams] = useState("100");
-  const [cfCalories, setCfCalories] = useState("");
-  const [cfProtein, setCfProtein] = useState("0");
-  const [cfCarbs, setCfCarbs] = useState("0");
-  const [cfFat, setCfFat] = useState("0");
-  const [cfFibre, setCfFibre] = useState("0");
-
   // Recipe builder state
   const [recName, setRecName] = useState("");
-  const [recMethod, setRecMethod] = useState("Homemade pot");
   const [recServings, setRecServings] = useState("4");
   const [recIngredients, setRecIngredients] = useState<RecipeIngredient[]>([]);
   const [recSearch, setRecSearch] = useState("");
@@ -137,6 +144,18 @@ export default function NutritionPage() {
       ),
     [recIngredients, recServings]
   );
+
+  const openQuickAnyFood = (prefillName = "") => {
+    setAnyFoodName(prefillName);
+    setAnyServingLabel("1 plate");
+    setAnyCalories("560");
+    setAnyProtein("28");
+    setAnyCarbs("62");
+    setAnyFat("18");
+    setAnyFibre("4");
+    setAnyMealType(mealType);
+    setShowQuickAnyModal(true);
+  };
 
   const openFoodDetail = (food: FoodRecord) => {
     setSelectedFood(food);
@@ -221,6 +240,76 @@ export default function NutritionPage() {
     setPlateName("");
   };
 
+  const handleSaveAnyFood = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = anyFoodName.trim();
+    if (!cleanName) return;
+
+    const kcal = Math.max(0, parseFloat(anyCalories) || 0);
+    const protein = Math.max(0, parseFloat(anyProtein) || 0);
+    const carbs = Math.max(0, parseFloat(anyCarbs) || 0);
+    const fat = Math.max(0, parseFloat(anyFat) || 0);
+    const fibre = Math.max(0, parseFloat(anyFibre) || 0);
+    const servingLabel = anyServingLabel.trim() || "1 serving";
+
+    let savedFoodId: string | undefined;
+    if (anySaveCustom) {
+      const created = addCustomFood({
+        name: cleanName,
+        aliases: [],
+        category: anyCategory,
+        cuisine: "Custom",
+        preparationMethod: "Logged by you",
+        description: "Private custom meal saved from quick food log.",
+        per100g: {
+          calories: Math.round((kcal / 250) * 100),
+          protein: Math.round((protein / 250) * 100 * 10) / 10,
+          carbs: Math.round((carbs / 250) * 100 * 10) / 10,
+          fat: Math.round((fat / 250) * 100 * 10) / 10,
+          fibre: Math.round((fibre / 250) * 100 * 10) / 10,
+        },
+        servings: [
+          {
+            id: "cs1",
+            label: servingLabel,
+            unit: "serving",
+            gramsEquivalent: 250,
+            isDefault: true,
+          },
+          { id: "cs2", label: "100g", unit: "g", gramsEquivalent: 100 },
+        ],
+        source: "User estimate",
+        verificationStatus: "user_estimate",
+        confidenceLevel: "medium",
+      });
+      savedFoodId = created.id;
+    }
+
+    addMeal({
+      mealType: anyMealType,
+      name: cleanName,
+      loggedAt: new Date().toISOString(),
+      localDate: selectedDate,
+      items: [
+        {
+          id: `any_${Date.now()}`,
+          foodId: savedFoodId,
+          foodVersion: 1,
+          foodName: cleanName,
+          quantity: 1,
+          servingLabel,
+          servingUnit: "serving",
+          gramsEquivalent: 250,
+          nutrients: { calories: kcal, protein, carbs, fat, fibre },
+          verificationStatus: "user_estimate",
+        },
+      ],
+    });
+
+    setShowQuickAnyModal(false);
+    setQuery("");
+  };
+
   const handleEditItemQuantity = (itemId: string, newQtyStr: string) => {
     if (!editingMeal) return;
     const newQty = parseFloat(newQtyStr);
@@ -258,44 +347,6 @@ export default function NutritionPage() {
     setEditingMeal(null);
   };
 
-  const handleCreateCustomFood = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cfName.trim() || !cfCalories) return;
-    const grams = Math.max(1, parseFloat(cfServingGrams) || 100);
-    const created = addCustomFood({
-      name: cfName.trim(),
-      aliases: [],
-      category: cfCategory,
-      cuisine: "Custom",
-      preparationMethod: "Custom user entry",
-      description: "Private custom food added by you.",
-      per100g: {
-        calories: Math.max(0, parseFloat(cfCalories) || 0),
-        protein: Math.max(0, parseFloat(cfProtein) || 0),
-        carbs: Math.max(0, parseFloat(cfCarbs) || 0),
-        fat: Math.max(0, parseFloat(cfFat) || 0),
-        fibre: Math.max(0, parseFloat(cfFibre) || 0),
-      },
-      servings: [
-        {
-          id: "cs1",
-          label: cfServingLabel.trim() || "1 serving",
-          unit: "serving",
-          gramsEquivalent: grams,
-          isDefault: true,
-        },
-        { id: "cs2", label: "100g", unit: "g", gramsEquivalent: 100 },
-      ],
-      source: "User custom entry",
-      verificationStatus: "user_estimate",
-      confidenceLevel: "medium",
-    });
-    setCfName("");
-    setCfCalories("");
-    setShowCustomForm(false);
-    openFoodDetail(created);
-  };
-
   const handleAddRecipeIngredient = (food: FoodRecord) => {
     const defServing = food.servings[0];
     const calc = calculateFoodNutrientsForServing(food, defServing, 1);
@@ -319,7 +370,7 @@ export default function NutritionPage() {
     const servingsCount = Math.max(1, parseInt(recServings, 10) || 1);
     addRecipe({
       name: recName.trim(),
-      cookingMethod: recMethod.trim() || "Homemade",
+      cookingMethod: "Homemade",
       servingsCount,
       ingredients: recIngredients,
       totalNutrients: recipePreview.total,
@@ -333,20 +384,20 @@ export default function NutritionPage() {
     if (status === "verified") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F2EA] px-2 py-0.5 text-[10px] font-semibold text-forest">
-          <BadgeCheck size={11} /> Verified data
+          <BadgeCheck size={10} /> Verified
         </span>
       );
     }
     if (status === "recipe_estimate") {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F1E6] px-2 py-0.5 text-[10px] font-semibold text-[#7A6228]">
-          <Info size={11} /> Recipe estimate
+          <Info size={10} /> Estimate
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-[#EFEFF3] px-2 py-0.5 text-[10px] font-semibold text-[#5B5D6B]">
-        User estimate
+        Your food
       </span>
     );
   };
@@ -354,135 +405,34 @@ export default function NutritionPage() {
   return (
     <AppShell
       title="Nutrition & food diary"
-      subtitle="Build multi-item Nigerian plates, edit portions anytime, or create homemade recipes."
+      subtitle="Search Nigerian & international foods, or dynamically log any meal you ate."
       action={
-        <div className="flex items-center gap-2">
+        <>
+          <button
+            onClick={() => openQuickAnyFood(query.trim())}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
+          >
+            <Plus size={14} /> Log any food
+          </button>
           <button
             onClick={() => setModeTab(modeTab === "diary" ? "recipes" : "diary")}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-[12px] font-semibold text-forest transition hover:border-sage"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] font-semibold text-forest transition hover:border-sage"
           >
-            <ChefHat size={14} /> {modeTab === "diary" ? "Recipe builder" : "Back to diary"}
+            <ChefHat size={14} /> {modeTab === "diary" ? "Recipes" : "Back to diary"}
           </button>
-          <button
-            onClick={() => setShowCustomForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
-          >
-            <Plus size={14} /> Custom food
-          </button>
-        </div>
+        </>
       }
     >
-      {/* Custom Food Form */}
-      {showCustomForm && (
-        <form
-          onSubmit={handleCreateCustomFood}
-          className="mb-6 rounded-[22px] border border-line bg-white p-5 shadow-soft"
-        >
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold">Create private custom food</h2>
-            <button type="button" onClick={() => setShowCustomForm(false)} className="text-muted">
-              <X size={16} />
-            </button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <input
-              required
-              placeholder="Food name (e.g. Homemade pepper soup)"
-              value={cfName}
-              onChange={(e) => setCfName(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px] sm:col-span-2"
-            />
-            <select
-              value={cfCategory}
-              onChange={(e) => setCfCategory(e.target.value as FoodCategory)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            >
-              {FOOD_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <input
-              placeholder="Default serving (e.g. 1 bowl)"
-              value={cfServingLabel}
-              onChange={(e) => setCfServingLabel(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <input
-              type="number"
-              min="1"
-              placeholder="Serving weight (g)"
-              value={cfServingGrams}
-              onChange={(e) => setCfServingGrams(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <input
-              required
-              type="number"
-              min="0"
-              placeholder="Calories per 100g"
-              value={cfCalories}
-              onChange={(e) => setCfCalories(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="Protein / 100g"
-              value={cfProtein}
-              onChange={(e) => setCfProtein(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="Carbs / 100g"
-              value={cfCarbs}
-              onChange={(e) => setCfCarbs(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="Fat / 100g"
-              value={cfFat}
-              onChange={(e) => setCfFat(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="Fibre / 100g"
-              value={cfFibre}
-              onChange={(e) => setCfFibre(e.target.value)}
-              className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-            />
-            <button
-              type="submit"
-              className="rounded-xl bg-forest px-4 py-2 text-[12px] font-semibold text-white sm:col-span-2"
-            >
-              Save custom food & log it
-            </button>
-          </div>
-        </form>
-      )}
-
       {/* MODE 1: RECIPE BUILDER */}
       {modeTab === "recipes" ? (
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
+        <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
           <form
             onSubmit={handleSaveRecipe}
-            className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6"
+            className="rounded-[22px] border border-line bg-white p-5 shadow-soft"
           >
             <h2 className="text-[16px] font-semibold">Homemade recipe builder</h2>
             <p className="mt-1 text-[12px] text-muted">
-              Combine ingredients to calculate exact per-serving nutrition for homemade dishes like
-              jollof rice, egusi, or stews.
+              Combine ingredients to calculate exact per-serving nutrition for homemade dishes.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -490,8 +440,8 @@ export default function NutritionPage() {
                 required
                 value={recName}
                 onChange={(e) => setRecName(e.target.value)}
-                placeholder="Recipe name (e.g. Low-oil Egusi)"
-                className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px] sm:col-span-2"
+                placeholder="Recipe name (e.g. Chicken sauce)"
+                className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px] sm:col-span-2"
               />
               <input
                 type="number"
@@ -500,7 +450,7 @@ export default function NutritionPage() {
                 value={recServings}
                 onChange={(e) => setRecServings(e.target.value)}
                 placeholder="Servings"
-                className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
+                className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
               />
             </div>
 
@@ -511,8 +461,8 @@ export default function NutritionPage() {
               <input
                 value={recSearch}
                 onChange={(e) => setRecSearch(e.target.value)}
-                placeholder="Search ingredients (e.g. egusi, ugu, titus fish)..."
-                className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
+                placeholder="Search ingredients..."
+                className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {recipeSearchResults.map((food) => (
@@ -535,10 +485,10 @@ export default function NutritionPage() {
                 </p>
                 {recIngredients.map((ing) => (
                   <div key={ing.id} className="flex items-center justify-between text-[12px]">
-                    <span>
+                    <span className="truncate pr-2">
                       {ing.foodName} ({ing.servingLabel})
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <span className="text-muted">{Math.round(ing.nutrients.calories)} kcal</span>
                       <button
                         type="button"
@@ -547,15 +497,14 @@ export default function NutritionPage() {
                         }
                         className="text-muted hover:text-[#A44A4A]"
                       >
-                        <X size={13} />
+                        <X size={14} />
                       </button>
                     </div>
                   </div>
                 ))}
                 <div className="mt-2 border-t border-line pt-2 text-[12px] font-semibold text-forest">
                   Per serving ({Math.max(1, parseInt(recServings, 10) || 1)} servings):{" "}
-                  {recipePreview.perServing.calories} kcal · P {recipePreview.perServing.protein}g · C{" "}
-                  {recipePreview.perServing.carbs}g · F {recipePreview.perServing.fat}g
+                  {recipePreview.perServing.calories} kcal · P {recipePreview.perServing.protein}g
                 </div>
               </div>
             )}
@@ -563,18 +512,18 @@ export default function NutritionPage() {
             <button
               type="submit"
               disabled={recIngredients.length === 0}
-              className="mt-4 w-full rounded-xl bg-forest py-2.5 text-[13px] font-semibold text-white disabled:opacity-40"
+              className="mt-4 w-full rounded-xl bg-forest py-3 text-[13px] font-semibold text-white disabled:opacity-40"
             >
               Save recipe
             </button>
           </form>
 
-          <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
+          <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft">
             <h2 className="text-[16px] font-semibold">Saved recipes ({state.recipes.length})</h2>
             <div className="mt-4 space-y-3">
               {state.recipes.length === 0 ? (
                 <p className="py-6 text-center text-[13px] text-muted">
-                  No saved recipes yet. Build your go-to homemade meals on the left.
+                  No saved recipes yet. Build your go-to homemade meals to log them in one tap.
                 </p>
               ) : (
                 state.recipes.map((rec) => (
@@ -584,7 +533,7 @@ export default function NutritionPage() {
                         <p className="text-[14px] font-semibold">{rec.name}</p>
                         <p className="text-[11px] text-muted">
                           {rec.servingsCount} servings · {rec.perServingNutrients.calories} kcal /
-                          serving (P {rec.perServingNutrients.protein}g)
+                          serving
                         </p>
                       </div>
                       <button
@@ -610,9 +559,7 @@ export default function NutritionPage() {
                               quantity: 1,
                               servingLabel: "1 recipe serving",
                               servingUnit: "serving",
-                              gramsEquivalent: rec.cookedYieldGrams
-                                ? Math.round(rec.cookedYieldGrams / rec.servingsCount)
-                                : 250,
+                              gramsEquivalent: 250,
                               nutrients: rec.perServingNutrients,
                               verificationStatus: "recipe_estimate",
                             },
@@ -620,7 +567,7 @@ export default function NutritionPage() {
                         });
                         setModeTab("diary");
                       }}
-                      className="mt-3 rounded-xl bg-[#EAF0E8] px-3 py-1.5 text-[11px] font-semibold text-forest hover:bg-[#DCE7D9]"
+                      className="mt-3 rounded-xl bg-[#EAF0E8] px-3 py-1.5 text-[11px] font-semibold text-forest"
                     >
                       Log 1 serving to {selectedDate === today ? "today" : selectedDate}
                     </button>
@@ -632,9 +579,9 @@ export default function NutritionPage() {
         </div>
       ) : (
         <>
-          {/* Date Navigator & Daily Summary */}
-          <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1.6fr]">
-            <div className="flex items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 shadow-soft">
+          {/* Date Navigator + Daily Totals */}
+          <div className="mb-5 grid gap-3 lg:grid-cols-[1fr_1.6fr]">
+            <div className="flex items-center justify-between rounded-2xl border border-line bg-white px-3 py-2.5 shadow-soft">
               <button
                 onClick={() => setSelectedDate((d) => shiftLocalDate(d, -1))}
                 aria-label="Previous day"
@@ -657,59 +604,55 @@ export default function NutritionPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-line bg-white p-4 shadow-soft sm:grid-cols-5">
-              <div>
-                <p className="text-[10px] text-muted">Calories</p>
-                <p className="text-[16px] font-semibold text-forest">
+            <div className="rounded-2xl border border-line bg-white p-3.5 shadow-soft sm:p-4">
+              <div className="flex items-baseline justify-between border-b border-line pb-2.5 sm:hidden">
+                <span className="text-[12px] text-muted">Daily energy</span>
+                <span className="text-[17px] font-semibold text-forest">
                   {dailyTotals.calories}{" "}
-                  <span className="text-[10px] font-normal text-muted">/ {activeCalorieTarget}</span>
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] text-muted">Protein</p>
-                <p className="text-[16px] font-semibold">
-                  {dailyTotals.protein}g{" "}
-                  <span className="text-[10px] font-normal text-muted">
-                    / {activeMacroTargets.protein}g
+                  <span className="text-[11px] font-normal text-muted">
+                    / {activeCalorieTarget} kcal
                   </span>
-                </p>
+                </span>
               </div>
-              <div>
-                <p className="text-[10px] text-muted">Carbs</p>
-                <p className="text-[16px] font-semibold">
-                  {dailyTotals.carbs}g{" "}
-                  <span className="text-[10px] font-normal text-muted">
-                    / {activeMacroTargets.carbs}g
-                  </span>
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] text-muted">Fat</p>
-                <p className="text-[16px] font-semibold">
-                  {dailyTotals.fat}g{" "}
-                  <span className="text-[10px] font-normal text-muted">
-                    / {activeMacroTargets.fat}g
-                  </span>
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] text-muted">Fibre</p>
-                <p className="text-[16px] font-semibold">
-                  {dailyTotals.fibre}g{" "}
-                  <span className="text-[10px] font-normal text-muted">
-                    / {activeMacroTargets.fibre}g
-                  </span>
-                </p>
+              <div className="mt-2.5 grid grid-cols-4 gap-2 text-center sm:mt-0 sm:grid-cols-5 sm:text-left">
+                <div className="hidden sm:block">
+                  <p className="text-[10px] text-muted">Calories</p>
+                  <p className="text-[15px] font-semibold text-forest">
+                    {dailyTotals.calories}{" "}
+                    <span className="text-[10px] font-normal text-muted">/{activeCalorieTarget}</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted">Protein</p>
+                  <p className="text-[13px] font-semibold sm:text-[15px]">
+                    {dailyTotals.protein}g
+                    <span className="hidden text-[10px] font-normal text-muted sm:inline">
+                      /{activeMacroTargets.protein}g
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted">Carbs</p>
+                  <p className="text-[13px] font-semibold sm:text-[15px]">{dailyTotals.carbs}g</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted">Fat</p>
+                  <p className="text-[13px] font-semibold sm:text-[15px]">{dailyTotals.fat}g</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-muted">Fibre</p>
+                  <p className="text-[13px] font-semibold sm:text-[15px]">{dailyTotals.fibre}g</p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Smart Natural-Language Meal Logger (PRD 8.1 & 8.4) */}
-          <div className="mb-5 rounded-[22px] border border-[#D8E3D5] bg-[#F3F7F1] p-4 sm:p-5">
+          {/* Quick-Describe Meal Card */}
+          <div className="mb-5 rounded-[22px] border border-[#D8E3D5] bg-[#F3F7F1] p-4">
             <div className="flex items-center gap-2">
-              <Sparkles size={15} className="text-forest" />
-              <p className="text-[13px] font-semibold text-forest">
-                Quick-describe your meal (confirmation required before saving)
+              <Sparkles size={14} className="shrink-0 text-forest" />
+              <p className="text-[12px] font-semibold text-forest">
+                Describe what you ate (e.g. &ldquo;Rice and chicken sauce&rdquo; or &ldquo;2 wraps of eba with egusi&rdquo;)
               </p>
             </div>
             <form
@@ -723,100 +666,187 @@ export default function NutritionPage() {
               <input
                 value={nlpText}
                 onChange={(e) => setNlpText(e.target.value)}
-                placeholder='Try: "Two wraps of eba with egusi soup and grilled fish"'
-                className="flex-1 rounded-xl border border-line bg-white px-3.5 py-2.5 text-[12px] outline-none focus:border-forest"
+                placeholder="Type your meal in plain English..."
+                className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 py-2.5 text-[13px] outline-none focus:border-forest"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-forest px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
+                className="shrink-0 rounded-xl bg-forest px-4 py-2.5 text-[12px] font-semibold text-white"
               >
                 Match foods
               </button>
             </form>
 
             {nlpProposal && (
-              <div className="mt-3 rounded-2xl border border-line bg-white p-4">
-                {nlpProposal.items.length === 0 ? (
-                  <p className="text-[12px] text-muted">
-                    Could not match a food from that description. Try using names like jollof rice,
-                    eba, egusi, moi moi, chicken, or search the catalogue below.
-                  </p>
-                ) : (
-                  <>
+              <div className="mt-3 rounded-2xl border border-line bg-white p-3.5">
+                {nlpProposal.items.length > 0 && (
+                  <div className="space-y-1.5">
                     <p className="text-[11px] font-semibold text-forest">
-                      Proposed match (deterministic estimate — please confirm before saving):
+                      Matched from catalogue (confirm before saving):
                     </p>
-                    <div className="mt-2 space-y-1.5">
-                      {nlpProposal.items.map((it) => (
-                        <div
-                          key={it.id}
-                          className="flex items-center justify-between rounded-xl bg-canvas px-3 py-2 text-[12px]"
-                        >
-                          <span>
-                            <strong>{it.foodName}</strong> · {it.quantity} × {it.servingLabel} (
-                            {it.gramsEquivalent}g)
-                          </span>
-                          <span className="font-semibold text-forest">
-                            {Math.round(it.nutrients.calories)} kcal
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    {nlpProposal.unmatchedClauses.length > 0 && (
-                      <p className="mt-2 text-[11px] text-[#7A6228]">
-                        Unmatched: {nlpProposal.unmatchedClauses.join(", ")} — you can add them
-                        manually from the catalogue.
-                      </p>
-                    )}
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12px] font-semibold text-ink">
-                        Total:{" "}
-                        {sumNutrients(nlpProposal.items.map((i) => i.nutrients)).calories} kcal
-                      </span>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setNlpProposal(null)}
-                          className="rounded-xl border border-line px-3 py-1.5 text-[11px] font-medium text-muted"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            addMeal({
-                              mealType,
-                              name: nlpProposal.items.map((i) => i.foodName).slice(0, 2).join(" + "),
-                              loggedAt: new Date().toISOString(),
-                              localDate: selectedDate,
-                              items: nlpProposal.items,
-                            });
-                            setNlpText("");
-                            setNlpProposal(null);
-                          }}
-                          className="rounded-xl bg-forest px-4 py-1.5 text-[11px] font-semibold text-white"
-                        >
-                          Confirm & log meal
-                        </button>
+                    {nlpProposal.items.map((it) => (
+                      <div
+                        key={it.id}
+                        className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2 text-[12px]"
+                      >
+                        <span className="min-w-0 truncate">
+                          <strong>{it.foodName}</strong> · {it.quantity} × {it.servingUnit}
+                        </span>
+                        <span className="shrink-0 font-semibold text-forest">
+                          {Math.round(it.nutrients.calories)} kcal
+                        </span>
                       </div>
-                    </div>
-                  </>
+                    ))}
+                  </div>
                 )}
+
+                {nlpProposal.unmatchedClauses.length > 0 && (
+                  <div className="mt-2.5 rounded-xl bg-[#FDF8EE] p-3 text-[11px] text-[#7A5724]">
+                    <p>
+                      Not in catalogue:{" "}
+                      <strong>{nlpProposal.unmatchedClauses.join(", ")}</strong>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const text = nlpText.trim();
+                        setNlpProposal(null);
+                        openQuickAnyFood(text);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg bg-forest px-3 py-1.5 text-[11px] font-semibold text-white"
+                    >
+                      <Plus size={12} /> Log &ldquo;{nlpText.trim()}&rdquo; dynamically
+                    </button>
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  {nlpProposal.items.length > 0 ? (
+                    <span className="text-[12px] font-semibold text-ink">
+                      Matched total: {sumNutrients(nlpProposal.items.map((i) => i.nutrients)).calories} kcal
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted">No exact catalogue match</span>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNlpProposal(null)}
+                      className="rounded-xl border border-line px-3 py-1.5 text-[11px] font-medium text-muted"
+                    >
+                      Close
+                    </button>
+                    {nlpProposal.items.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          addMeal({
+                            mealType,
+                            name: nlpProposal.items.map((i) => i.foodName).slice(0, 2).join(" + "),
+                            loggedAt: new Date().toISOString(),
+                            localDate: selectedDate,
+                            items: nlpProposal.items,
+                          });
+                          setNlpText("");
+                          setNlpProposal(null);
+                        }}
+                        className="rounded-xl bg-forest px-3.5 py-1.5 text-[11px] font-semibold text-white"
+                      >
+                        Confirm & log
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>
 
-          {/* Recent / Frequent Foods 1-Tap Strip */}
+          {/* Active Multi-Item Plate (always visible at top when items added) */}
+          {plateItems.length > 0 && (
+            <form
+              onSubmit={handleSavePlate}
+              className="mb-5 rounded-[22px] border-2 border-sage bg-[#F4F8F3] p-4 shadow-soft"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-[14px] font-semibold text-forest">
+                  Your plate ({plateItems.length} item{plateItems.length === 1 ? "" : "s"})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPlateItems([])}
+                  className="text-[11px] text-muted hover:text-ink"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="mt-2.5 space-y-1.5">
+                {plateItems.map((it) => (
+                  <div
+                    key={it.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[12px]"
+                  >
+                    <span className="min-w-0 truncate">
+                      {it.foodName} ({it.quantity} × {it.servingUnit})
+                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-semibold text-forest">
+                        {Math.round(it.nutrients.calories)} kcal
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPlateItems((prev) => prev.filter((x) => x.id !== it.id))}
+                        className="text-muted hover:text-[#A44A4A]"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <input
+                  value={plateName}
+                  onChange={(e) => setPlateName(e.target.value)}
+                  placeholder="Plate name (optional)"
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-[12px]"
+                />
+                <select
+                  value={mealType}
+                  onChange={(e) => setMealType(e.target.value as MealType)}
+                  className="rounded-xl border border-line bg-white px-3 py-2 text-[12px]"
+                >
+                  {MEAL_TYPES.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] font-semibold text-forest">
+                <span>
+                  Total: {plateTotals.calories} kcal · P {plateTotals.protein}g
+                </span>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-forest px-4 py-2 text-[12px] text-white"
+                >
+                  Save plate
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Frequent Foods Strip */}
           {recentFoods.length > 0 && (
-            <div className="mb-5 flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="no-scrollbar mb-4 flex items-center gap-2 overflow-x-auto pb-1">
               <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-muted">
-                <Clock size={12} /> Frequent:
+                <Clock size={12} /> Recent:
               </span>
               {recentFoods.map((food) => (
                 <button
                   key={food.id}
                   onClick={() => openFoodDetail(food)}
-                  className="shrink-0 rounded-full border border-line bg-white px-3 py-1 text-[11px] font-medium text-ink transition hover:border-forest hover:text-forest"
+                  className="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-[11px] font-medium text-ink transition hover:border-forest"
                 >
                   + {food.name}
                 </button>
@@ -824,34 +854,40 @@ export default function NutritionPage() {
             </div>
           )}
 
-          {/* Main Split */}
-          <div className="grid gap-6 xl:grid-cols-[1.15fr_1fr]">
-            {/* Left: Food Catalogue */}
-            <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft">
-              <h2 className="text-[16px] font-semibold">Food catalogue</h2>
-              <p className="mt-0.5 text-[12px] text-muted">
-                Tap a food to log immediately or combine multiple items into one plate.
-              </p>
+          {/* Main Grid: Diary + Catalogue */}
+          <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+            {/* Food Catalogue */}
+            <div className="min-w-0 rounded-[22px] border border-line bg-white p-4 shadow-soft sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[16px] font-semibold">Food catalogue</h2>
+                <button
+                  type="button"
+                  onClick={() => openQuickAnyFood(query.trim())}
+                  className="text-[11px] font-semibold text-forest hover:underline"
+                >
+                  + Add unlisted food
+                </button>
+              </div>
 
-              <div className="relative mt-4">
-                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              <div className="relative mt-3">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search Nigerian & international foods..."
+                  placeholder="Search foods or type what you ate..."
                   className="w-full rounded-xl border border-line bg-canvas py-2.5 pl-10 pr-4 text-[13px] outline-none focus:border-forest"
                 />
               </div>
 
-              <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+              <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1">
                 {["All", "Nigerian", "International", "Custom", ...FOOD_CATEGORIES].map((cat) => (
                   <button
                     key={cat}
                     onClick={() => setCategoryFilter(cat)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
                       categoryFilter === cat
                         ? "bg-forest text-white"
-                        : "border border-line bg-canvas text-muted hover:border-sage"
+                        : "border border-line bg-canvas text-muted"
                     }`}
                   >
                     {cat}
@@ -859,39 +895,56 @@ export default function NutritionPage() {
                 ))}
               </div>
 
-              <div className="mt-4 max-h-[540px] divide-y divide-line overflow-y-auto pr-1">
+              {/* Dynamic "Log what you typed" banner whenever user types something */}
+              {query.trim().length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => openQuickAnyFood(query.trim())}
+                  className="mt-3 flex w-full items-center justify-between gap-2 rounded-xl border border-dashed border-forest/40 bg-[#F2F6F0] px-3.5 py-2.5 text-left text-[12px] font-semibold text-forest transition hover:bg-[#E7F0E4]"
+                >
+                  <span className="truncate">
+                    + Log &ldquo;{query.trim()}&rdquo; as a custom meal
+                  </span>
+                  <span className="shrink-0 text-[11px]">Tap →</span>
+                </button>
+              )}
+
+              <div className="mt-3 max-h-[420px] divide-y divide-line overflow-y-auto pr-1 sm:max-h-[520px]">
                 {filteredFoods.length === 0 ? (
-                  <p className="py-8 text-center text-[13px] text-muted">
-                    No matching foods found. Try another term or create a custom food.
-                  </p>
+                  <div className="py-8 text-center">
+                    <p className="text-[13px] font-medium text-ink">
+                      Not in the suggested list yet
+                    </p>
+                    <p className="mt-1 text-[12px] text-muted">
+                      No problem—tap the green button above to log &ldquo;{query.trim()}&rdquo; in
+                      seconds.
+                    </p>
+                  </div>
                 ) : (
                   filteredFoods.map((food) => {
                     const defServing = food.servings[0];
                     const defCalc = calculateFoodNutrientsForServing(food, defServing, 1);
-                    const isSelected = selectedFood?.id === food.id;
                     return (
                       <button
                         key={food.id}
                         type="button"
                         onClick={() => openFoodDetail(food)}
-                        className={`flex w-full items-center justify-between gap-3 py-3 text-left transition ${
-                          isSelected ? "rounded-xl bg-[#EFF4EC] px-3" : "px-1 hover:bg-canvas/70"
-                        }`}
+                        className="flex w-full items-center justify-between gap-3 py-3 text-left transition hover:bg-canvas/70"
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-[13px] font-semibold text-ink">{food.name}</p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-[13px] font-semibold text-ink">{food.name}</p>
                             {verificationBadge(food.verificationStatus)}
                           </div>
                           <p className="mt-0.5 truncate text-[11px] text-muted">
-                            {food.category} · {defServing.label} ({defServing.gramsEquivalent}g)
+                            {defServing.label} ({defServing.gramsEquivalent}g)
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-[13px] font-semibold text-forest">
                             {Math.round(defCalc.nutrients.calories)} kcal
                           </p>
-                          <p className="text-[10px] text-muted">{food.per100g.calories} / 100g</p>
+                          <p className="text-[10px] text-muted">Tap to log</p>
                         </div>
                       </button>
                     );
@@ -900,243 +953,16 @@ export default function NutritionPage() {
               </div>
             </div>
 
-            {/* Right: Portion Logger + Multi-Item Plate + Edit Modal + Diary */}
-            <div className="space-y-5">
-              {/* Active Multi-Item Plate Builder */}
-              {plateItems.length > 0 && (
-                <form
-                  onSubmit={handleSavePlate}
-                  className="rounded-[22px] border-2 border-sage bg-[#F4F8F3] p-5 shadow-soft"
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[15px] font-semibold text-forest">
-                      Your plate ({plateItems.length} item{plateItems.length === 1 ? "" : "s"})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setPlateItems([])}
-                      className="text-[11px] text-muted hover:text-ink"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                  <div className="mt-3 space-y-2">
-                    {plateItems.map((it) => (
-                      <div
-                        key={it.id}
-                        className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-[12px]"
-                      >
-                        <span>
-                          {it.foodName} ({it.quantity} × {it.servingUnit})
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-forest">
-                            {Math.round(it.nutrients.calories)} kcal
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPlateItems((prev) => prev.filter((x) => x.id !== it.id))
-                            }
-                            className="text-muted hover:text-[#A44A4A]"
-                          >
-                            <X size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    <input
-                      value={plateName}
-                      onChange={(e) => setPlateName(e.target.value)}
-                      placeholder="Plate name (optional)"
-                      className="rounded-xl border border-line bg-white px-3 py-2 text-[12px]"
-                    />
-                    <select
-                      value={mealType}
-                      onChange={(e) => setMealType(e.target.value as MealType)}
-                      className="rounded-xl border border-line bg-white px-3 py-2 text-[12px]"
-                    >
-                      {MEAL_TYPES.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between text-[12px] font-semibold text-forest">
-                    <span>
-                      Total: {plateTotals.calories} kcal · P {plateTotals.protein}g · C{" "}
-                      {plateTotals.carbs}g · F {plateTotals.fat}g
-                    </span>
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-forest px-4 py-2 text-[12px] text-white"
-                    >
-                      Save plate
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Selected Food Portion Logger */}
-              {selectedFood && activeServing && (
-                <form
-                  onSubmit={handleLogSingleFood}
-                  className="rounded-[22px] border-2 border-forest/25 bg-white p-5 shadow-soft"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-[17px] font-semibold text-ink">{selectedFood.name}</h3>
-                        {verificationBadge(selectedFood.verificationStatus)}
-                      </div>
-                      <p className="mt-1 text-[12px] text-muted">{selectedFood.preparationMethod}</p>
-                      <p className="mt-1 text-[11px] text-[#5B6960]">{selectedFood.description}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedFood(null)}
-                      className="rounded-lg p-1 text-muted hover:bg-canvas"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <label className="mb-1 block text-[11px] font-medium text-muted">
-                        Serving unit (with gram equivalent)
-                      </label>
-                      <select
-                        value={selectedServingId}
-                        onChange={(e) => setSelectedServingId(e.target.value)}
-                        className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-                      >
-                        {selectedFood.servings.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.label} — {s.gramsEquivalent}g
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-muted">
-                        Quantity
-                      </label>
-                      <input
-                        type="number"
-                        step="0.25"
-                        min="0.25"
-                        max="20"
-                        value={quantity}
-                        onChange={(e) => setQuantity(e.target.value)}
-                        className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-muted">
-                        Meal category
-                      </label>
-                      <select
-                        value={mealType}
-                        onChange={(e) => setMealType(e.target.value as MealType)}
-                        className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-                      >
-                        {MEAL_TYPES.map((m) => (
-                          <option key={m.value} value={m.value}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-muted">
-                        Optional note
-                      </label>
-                      <input
-                        value={mealNote}
-                        onChange={(e) => setMealNote(e.target.value)}
-                        placeholder="e.g. less oil, homemade"
-                        className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
-                      />
-                    </div>
-                  </div>
-
-                  {previewCalc && (
-                    <div className="mt-4 rounded-2xl bg-[#F4F6F1] p-3.5">
-                      <div className="flex items-center justify-between text-[11px] text-muted">
-                        <span>Estimated total ({previewCalc.gramsEquivalent}g)</span>
-                        <span>Source: {selectedFood.source}</span>
-                      </div>
-                      <div className="mt-2 grid grid-cols-5 gap-2 text-center">
-                        <div>
-                          <p className="text-[15px] font-semibold text-forest">
-                            {Math.round(previewCalc.nutrients.calories)}
-                          </p>
-                          <p className="text-[10px] text-muted">kcal</p>
-                        </div>
-                        <div>
-                          <p className="text-[14px] font-semibold">
-                            {previewCalc.nutrients.protein}g
-                          </p>
-                          <p className="text-[10px] text-muted">Protein</p>
-                        </div>
-                        <div>
-                          <p className="text-[14px] font-semibold">
-                            {previewCalc.nutrients.carbs}g
-                          </p>
-                          <p className="text-[10px] text-muted">Carbs</p>
-                        </div>
-                        <div>
-                          <p className="text-[14px] font-semibold">{previewCalc.nutrients.fat}g</p>
-                          <p className="text-[10px] text-muted">Fat</p>
-                        </div>
-                        <div>
-                          <p className="text-[14px] font-semibold">
-                            {previewCalc.nutrients.fibre}g
-                          </p>
-                          <p className="text-[10px] text-muted">Fibre</p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleAddToPlate}
-                      className="rounded-xl border border-forest py-2.5 text-[12px] font-semibold text-forest transition hover:bg-[#EFF4EC]"
-                    >
-                      + Add to plate
-                    </button>
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-forest py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
-                    >
-                      Log now
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* In-Place Meal Editor */}
+            {/* Meal Diary for Selected Date */}
+            <div className="min-w-0 space-y-4">
               {editingMeal && (
                 <form
                   onSubmit={handleSaveEditedMeal}
-                  className="rounded-[22px] border-2 border-forest/30 bg-white p-5 shadow-soft"
+                  className="rounded-[22px] border-2 border-forest/30 bg-white p-4 shadow-soft sm:p-5"
                 >
                   <div className="flex items-center justify-between">
                     <h3 className="text-[15px] font-semibold text-forest">Edit logged meal</h3>
-                    <button
-                      type="button"
-                      onClick={() => setEditingMeal(null)}
-                      className="text-muted"
-                    >
+                    <button type="button" onClick={() => setEditingMeal(null)} className="text-muted">
                       <X size={16} />
                     </button>
                   </div>
@@ -1144,14 +970,14 @@ export default function NutritionPage() {
                     <input
                       value={editingMeal.name}
                       onChange={(e) => setEditingMeal({ ...editingMeal, name: e.target.value })}
-                      className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
+                      className="rounded-xl border border-line bg-canvas px-3 py-2 text-[13px]"
                     />
                     <select
                       value={editingMeal.mealType}
                       onChange={(e) =>
                         setEditingMeal({ ...editingMeal, mealType: e.target.value as MealType })
                       }
-                      className="rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
+                      className="rounded-xl border border-line bg-canvas px-3 py-2 text-[13px]"
                     >
                       {MEAL_TYPES.map((m) => (
                         <option key={m.value} value={m.value}>
@@ -1164,9 +990,9 @@ export default function NutritionPage() {
                     {editingMeal.items.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2 text-[12px]"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas px-3 py-2 text-[12px]"
                       >
-                        <span className="truncate font-medium">{item.foodName}</span>
+                        <span className="min-w-0 flex-1 truncate font-medium">{item.foodName}</span>
                         <div className="flex items-center gap-2">
                           <input
                             type="number"
@@ -1177,7 +1003,7 @@ export default function NutritionPage() {
                             className="w-16 rounded-lg border border-line bg-white px-2 py-1 text-[12px]"
                           />
                           <span className="text-[11px] text-muted">{item.servingUnit}</span>
-                          <span className="w-16 text-right font-semibold text-forest">
+                          <span className="font-semibold text-forest">
                             {Math.round(item.nutrients.calories)} kcal
                           </span>
                         </div>
@@ -1186,15 +1012,14 @@ export default function NutritionPage() {
                   </div>
                   <button
                     type="submit"
-                    className="mt-4 w-full rounded-xl bg-forest py-2 text-[12px] font-semibold text-white"
+                    className="mt-4 w-full rounded-xl bg-forest py-2.5 text-[13px] font-semibold text-white"
                   >
                     Save changes
                   </button>
                 </form>
               )}
 
-              {/* Meal Diary for Selected Date */}
-              <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft">
+              <div className="rounded-[22px] border border-line bg-white p-4 shadow-soft sm:p-5">
                 <div className="flex items-center justify-between">
                   <h2 className="text-[16px] font-semibold">Meal diary ({dayMeals.length})</h2>
                   <span className="text-[11px] text-muted">{selectedDate}</span>
@@ -1205,7 +1030,8 @@ export default function NutritionPage() {
                     <Utensils size={20} className="mx-auto text-muted" />
                     <p className="mt-2 text-[13px] font-medium">No meals logged for this day</p>
                     <p className="mt-1 text-[12px] text-muted">
-                      Pick any food from the catalogue to select a serving or build a plate.
+                      Pick a food from the catalogue or tap &ldquo;Log any food&rdquo; to add your
+                      own meal.
                     </p>
                   </div>
                 ) : (
@@ -1224,54 +1050,53 @@ export default function NutritionPage() {
                               return (
                                 <div
                                   key={meal.id}
-                                  className="flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/50 px-3.5 py-2.5"
+                                  className="rounded-xl border border-line bg-canvas/50 px-3.5 py-3"
                                 >
-                                  <div className="min-w-0">
-                                    <p className="truncate text-[13px] font-semibold">
-                                      {meal.name}
-                                    </p>
-                                    <p className="truncate text-[11px] text-muted">
-                                      {meal.items
-                                        .map(
-                                          (i) =>
-                                            `${i.quantity} × ${i.servingLabel} (${i.gramsEquivalent}g)`
-                                        )
-                                        .join(" · ")}
-                                    </p>
-                                  </div>
-                                  <div className="flex shrink-0 items-center gap-1.5">
-                                    <div className="text-right">
-                                      <p className="text-[12px] font-semibold text-forest">
-                                        {t.calories} kcal
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-[13px] font-semibold text-ink">
+                                        {meal.name}
                                       </p>
-                                      <p className="text-[10px] text-muted">
-                                        P {t.protein}g · C {t.carbs}g · F {t.fat}g
+                                      <p className="mt-0.5 truncate text-[11px] text-muted">
+                                        {meal.items
+                                          .map((i) => `${i.quantity} × ${i.servingLabel}`)
+                                          .join(" · ")}
                                       </p>
                                     </div>
-                                    <button
-                                      type="button"
-                                      title="Edit meal"
-                                      onClick={() => setEditingMeal(meal)}
-                                      className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-forest"
-                                    >
-                                      <Pencil size={13} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      title="Duplicate to today"
-                                      onClick={() => duplicateMealToDate(meal.id, today)}
-                                      className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-forest"
-                                    >
-                                      <Copy size={13} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      title="Delete meal"
-                                      onClick={() => deleteMeal(meal.id)}
-                                      className="rounded-lg p-1.5 text-muted hover:bg-[#FDF0F0] hover:text-[#A44A4A]"
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
+                                    <p className="shrink-0 text-[13px] font-semibold text-forest">
+                                      {t.calories} kcal
+                                    </p>
+                                  </div>
+                                  <div className="mt-2 flex items-center justify-between border-t border-line/70 pt-2">
+                                    <span className="text-[10px] text-muted">
+                                      P {t.protein}g · C {t.carbs}g · F {t.fat}g
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        title="Edit meal"
+                                        onClick={() => setEditingMeal(meal)}
+                                        className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-forest"
+                                      >
+                                        <Pencil size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="Duplicate to today"
+                                        onClick={() => duplicateMealToDate(meal.id, today)}
+                                        className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-forest"
+                                      >
+                                        <Copy size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="Delete meal"
+                                        onClick={() => deleteMeal(meal.id)}
+                                        className="rounded-lg p-1.5 text-muted hover:bg-[#FDF0F0] hover:text-[#A44A4A]"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </div>
                                   </div>
                                 </div>
                               );
@@ -1286,6 +1111,316 @@ export default function NutritionPage() {
             </div>
           </div>
         </>
+      )}
+
+      {/* MOBILE-FRIENDLY BOTTOM SHEET / MODAL: SELECTED CATALOGUE FOOD */}
+      {selectedFood && activeServing && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4">
+          <form
+            onSubmit={handleLogSingleFood}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-2xl sm:rounded-[26px] sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[18px] font-semibold text-ink">{selectedFood.name}</h3>
+                  {verificationBadge(selectedFood.verificationStatus)}
+                </div>
+                <p className="mt-1 text-[12px] text-muted">{selectedFood.preparationMethod}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFood(null)}
+                className="rounded-full bg-canvas p-2 text-muted hover:text-ink"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-medium text-muted">
+                  Serving unit
+                </label>
+                <select
+                  value={selectedServingId}
+                  onChange={(e) => setSelectedServingId(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
+                >
+                  {selectedFood.servings.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label} — {s.gramsEquivalent}g
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Quantity</label>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0.25"
+                  max="20"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
+                />
+              </div>
+            </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">Meal</label>
+                <select
+                  value={mealType}
+                  onChange={(e) => setMealType(e.target.value as MealType)}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
+                >
+                  {MEAL_TYPES.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted">
+                  Note (optional)
+                </label>
+                <input
+                  value={mealNote}
+                  onChange={(e) => setMealNote(e.target.value)}
+                  placeholder="e.g. less oil"
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
+                />
+              </div>
+            </div>
+
+            {previewCalc && (
+              <div className="mt-4 rounded-2xl bg-[#F4F6F1] p-3.5">
+                <p className="text-[11px] text-muted">
+                  Estimated total ({previewCalc.gramsEquivalent}g)
+                </p>
+                <div className="mt-2 grid grid-cols-5 gap-1.5 text-center">
+                  <div>
+                    <p className="text-[15px] font-semibold text-forest">
+                      {Math.round(previewCalc.nutrients.calories)}
+                    </p>
+                    <p className="text-[10px] text-muted">kcal</p>
+                  </div>
+                  <div>
+                    <p className="text-[14px] font-semibold">{previewCalc.nutrients.protein}g</p>
+                    <p className="text-[10px] text-muted">Prot</p>
+                  </div>
+                  <div>
+                    <p className="text-[14px] font-semibold">{previewCalc.nutrients.carbs}g</p>
+                    <p className="text-[10px] text-muted">Carbs</p>
+                  </div>
+                  <div>
+                    <p className="text-[14px] font-semibold">{previewCalc.nutrients.fat}g</p>
+                    <p className="text-[10px] text-muted">Fat</p>
+                  </div>
+                  <div>
+                    <p className="text-[14px] font-semibold">{previewCalc.nutrients.fibre}g</p>
+                    <p className="text-[10px] text-muted">Fibre</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5 pb-2">
+              <button
+                type="button"
+                onClick={handleAddToPlate}
+                className="rounded-xl border border-forest py-3 text-[13px] font-semibold text-forest"
+              >
+                + Add to plate
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-forest py-3 text-[13px] font-semibold text-white"
+              >
+                Log now
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MOBILE-FRIENDLY BOTTOM SHEET / MODAL: LOG ANY FOOD DYNAMICALLY */}
+      {showQuickAnyModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4">
+          <form
+            onSubmit={handleSaveAnyFood}
+            className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-2xl sm:rounded-[26px] sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[18px] font-semibold text-ink">Log any food or meal</h3>
+                <p className="mt-0.5 text-[12px] text-muted">
+                  Type anything you ate—even if it isn&apos;t in the suggested catalogue.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickAnyModal(false)}
+                className="rounded-full bg-canvas p-2 text-muted hover:text-ink"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-ink">
+                  What did you eat?
+                </label>
+                <input
+                  required
+                  autoFocus
+                  value={anyFoodName}
+                  onChange={(e) => setAnyFoodName(e.target.value)}
+                  placeholder="e.g. Rice and chicken sauce"
+                  className="w-full rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-[14px] outline-none focus:border-forest focus:bg-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Meal</label>
+                  <select
+                    value={anyMealType}
+                    onChange={(e) => setAnyMealType(e.target.value as MealType)}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
+                  >
+                    {MEAL_TYPES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted">Portion</label>
+                  <input
+                    value={anyServingLabel}
+                    onChange={(e) => setAnyServingLabel(e.target.value)}
+                    placeholder="e.g. 1 plate, 1 bowl"
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-[13px]"
+                  />
+                </div>
+              </div>
+
+              {/* 1-Tap Portion Estimate Presets */}
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-muted">
+                  Not sure of exact calories? Pick a quick estimate (editable below):
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {QUICK_CALORIE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setAnyCalories(String(preset.kcal));
+                        setAnyProtein(String(preset.protein));
+                        setAnyCarbs(String(preset.carbs));
+                        setAnyFat(String(preset.fat));
+                        setAnyFibre(String(preset.fibre));
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-left text-[11px] transition ${
+                        anyCalories === String(preset.kcal)
+                          ? "border-forest bg-[#EFF4EC] font-semibold text-forest"
+                          : "border-line bg-canvas text-ink"
+                      }`}
+                    >
+                      <p className="font-semibold">{preset.label}</p>
+                      <p className="text-[10px] text-muted">~{preset.kcal} kcal</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-[10px] font-medium text-muted">Calories</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={anyCalories}
+                    onChange={(e) => setAnyCalories(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[13px] font-semibold text-forest"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-medium text-muted">Protein (g)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={anyProtein}
+                    onChange={(e) => setAnyProtein(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-medium text-muted">Carbs (g)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={anyCarbs}
+                    onChange={(e) => setAnyCarbs(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-medium text-muted">Fat (g)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={anyFat}
+                    onChange={(e) => setAnyFat(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[13px]"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 rounded-xl bg-canvas px-3 py-2.5 text-[12px]">
+                <input
+                  type="checkbox"
+                  checked={anySaveCustom}
+                  onChange={(e) => setAnySaveCustom(e.target.checked)}
+                  className="h-4 w-4 accent-forest"
+                />
+                <span>Also save to my custom foods for 1-tap logging next time</span>
+              </label>
+
+              {anySaveCustom && (
+                <select
+                  value={anyCategory}
+                  onChange={(e) => setAnyCategory(e.target.value as FoodCategory)}
+                  className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-[12px]"
+                >
+                  {FOOD_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      Category: {c}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              className="mt-5 w-full rounded-xl bg-forest py-3 text-[13px] font-semibold text-white transition hover:bg-[#1B3C2E]"
+            >
+              Log meal to {selectedDate === today ? "today's" : selectedDate} diary
+            </button>
+          </form>
+        </div>
       )}
     </AppShell>
   );

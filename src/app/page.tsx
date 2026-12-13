@@ -159,46 +159,52 @@ export default function DashboardPage() {
       title="Your wellness overview"
       subtitle={`${greeting}, ${state.profile.displayName}. Here is how today is shaping up.`}
     >
-      {/* Quick Actions Strip */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      {/* Quick Actions Strip (horizontal scroll on mobile) */}
+      <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto pb-1">
         <Link
           href="/nutrition"
-          className="inline-flex items-center gap-1.5 rounded-full bg-forest px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-forest px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
         >
           <Plus size={14} /> Log food
         </Link>
         <button
           onClick={() => addWater(250, today)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
         >
-          <Droplets size={14} className="text-[#5C9197]" /> +250 ml water
+          <Droplets size={14} className="text-[#5C9197]" /> +250 ml
         </button>
         <button
           onClick={() => setShowQuickWeight((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
         >
-          <Weight size={14} className="text-forest" /> Log weight
+          <Weight size={14} className="text-forest" /> Weight
         </button>
         <Link
           href="/activity"
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
         >
-          <Activity size={14} className="text-forest" /> Record workout
+          <Activity size={14} className="text-forest" /> Workout
         </Link>
         {state.profile.fastingEnabled && (
           <Link
             href="/fasting"
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
           >
             <Timer size={14} className="text-forest" />
-            {activeFast ? "Fasting active" : "Optional fast"}
+            {activeFast ? "Fasting active" : "Fasting"}
           </Link>
         )}
         <Link
-          href="/activity?tab=sleep"
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+          href="/planner"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
         >
-          <Moon size={14} className="text-forest" /> Log sleep
+          <Utensils size={14} className="text-forest" /> Planner
+        </Link>
+        <Link
+          href="/activity?tab=sleep"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+        >
+          <Moon size={14} className="text-forest" /> Sleep
         </Link>
       </div>
 
@@ -250,7 +256,7 @@ export default function DashboardPage() {
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[12px] text-[#C6D5C9]">Daily nutrition estimate</p>
-              <p className="mt-1.5 text-[34px] font-semibold tracking-[-0.04em]">
+              <p className="mt-1.5 text-[28px] font-semibold tracking-[-0.04em] sm:text-[34px]">
                 {dailyNutrients.calories.toLocaleString()}{" "}
                 <span className="text-[13px] font-normal text-[#C6D5C9]">
                   / {activeCalorieTarget.toLocaleString()} kcal

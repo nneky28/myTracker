@@ -309,23 +309,23 @@ export default function ProgressPage() {
       subtitle="Calm trend insights based on your actual records. Short-term fluctuations naturally reflect hydration, digestion, and hormones."
     >
       {/* Tabs */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto pb-1">
         {[
           { id: "weight" as const, label: "Weight", icon: Weight },
-          { id: "measurements" as const, label: "Body measurements", icon: Ruler },
+          { id: "measurements" as const, label: "Measurements", icon: Ruler },
           { id: "hydration" as const, label: "Hydration", icon: Droplets },
-          { id: "analytics" as const, label: "Analytics & habits", icon: BarChart3 },
+          { id: "analytics" as const, label: "Analytics", icon: BarChart3 },
         ].map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-semibold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-semibold transition ${
               tab === id
                 ? "bg-forest text-white"
                 : "border border-line bg-white text-muted hover:border-sage hover:text-ink"
             }`}
           >
-            <Icon size={15} /> {label}
+            <Icon size={14} /> {label}
           </button>
         ))}
       </div>
@@ -687,7 +687,7 @@ export default function ProgressPage() {
       {/* TAB 3: HYDRATION */}
       {tab === "hydration" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-line bg-white p-4 shadow-soft">
               <p className="text-[11px] text-muted">Today</p>
               <p className="mt-1 text-[22px] font-semibold text-forest">

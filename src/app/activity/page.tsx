@@ -162,22 +162,22 @@ export default function ActivityPage() {
       subtitle="Movement is for energy and wellbeing—never punishment or compensation for eating."
     >
       {/* Tabs */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto pb-1">
         {[
           { id: "workouts" as const, label: "Workouts", icon: Activity },
-          { id: "fasting" as const, label: "Optional fasting", icon: Timer },
-          { id: "sleep" as const, label: "Sleep & recovery", icon: Moon },
+          { id: "fasting" as const, label: "Fasting", icon: Timer },
+          { id: "sleep" as const, label: "Sleep", icon: Moon },
         ].map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-semibold transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-semibold transition ${
               tab === id
                 ? "bg-forest text-white"
                 : "border border-line bg-white text-muted hover:border-sage hover:text-ink"
             }`}
           >
-            <Icon size={15} /> {label}
+            <Icon size={14} /> {label}
           </button>
         ))}
       </div>

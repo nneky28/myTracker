@@ -334,36 +334,40 @@ export default function SettingsPage() {
             tap Enable above.
           </p>
 
-          <div className="mt-4 space-y-2">
+          <div className="mt-4 space-y-2.5">
             {state.preferences.reminders.map((rem) => (
               <div
                 key={rem.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-line bg-canvas/50 px-3 py-2.5"
+                className="flex flex-col gap-2.5 rounded-xl border border-line bg-canvas/50 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12px] font-semibold">{rem.label}</p>
+                  <p className="text-[13px] font-semibold leading-snug">{rem.label}</p>
                   <p className="text-[10px] capitalize text-muted">{rem.type}</p>
                 </div>
-                <input
-                  type="time"
-                  value={rem.timeLocal}
-                  onChange={(e) => updateReminderTime(rem.id, e.target.value)}
-                  className="rounded-lg border border-line bg-white px-2 py-1 text-[11px]"
-                />
-                <input
-                  type="checkbox"
-                  checked={rem.enabled}
-                  onChange={() => toggleReminder(rem.id)}
-                  className="h-4 w-4 accent-forest"
-                />
-                <button
-                  type="button"
-                  onClick={() => deleteReminder(rem.id)}
-                  aria-label="Delete reminder"
-                  className="text-muted hover:text-[#A44A4A]"
-                >
-                  <Trash2 size={13} />
-                </button>
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <input
+                    type="time"
+                    value={rem.timeLocal}
+                    onChange={(e) => updateReminderTime(rem.id, e.target.value)}
+                    className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12px]"
+                  />
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={rem.enabled}
+                      onChange={() => toggleReminder(rem.id)}
+                      className="h-4 w-4 accent-forest"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => deleteReminder(rem.id)}
+                      aria-label="Delete reminder"
+                      className="rounded-lg p-1 text-muted hover:text-[#A44A4A]"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
               </div>
             ))}
           </div>

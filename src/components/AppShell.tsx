@@ -97,7 +97,7 @@ export function AppShell({ title, subtitle, action, children }: AppShellProps) {
       : "Local PWA mode";
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen w-full overflow-x-hidden bg-canvas text-ink">
       <div className="mx-auto flex min-h-screen max-w-[1440px]">
         {/* Desktop Sidebar */}
         <aside className="hidden w-[248px] shrink-0 flex-col border-r border-line bg-[#FBFBF7] px-5 py-7 lg:flex">
@@ -197,14 +197,14 @@ export function AppShell({ title, subtitle, action, children }: AppShellProps) {
         </aside>
 
         {/* Main Content */}
-        <section className="min-w-0 flex-1 px-4 pb-24 pt-5 sm:px-7 lg:px-10 lg:pb-12 lg:pt-8">
-          <header className="mb-7 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 lg:hidden">
+        <section className="min-w-0 flex-1 px-4 pb-28 pt-4 sm:px-7 lg:px-10 lg:pb-12 lg:pt-8">
+          <header className="mb-5 flex items-center justify-between gap-3 lg:mb-7">
+            <div className="flex items-center gap-2.5 lg:hidden">
               <Link href="/" className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-white">
                   <Leaf size={18} />
                 </div>
-                <span className="text-[15px] font-semibold tracking-tight">
+                <span className="text-[16px] font-semibold tracking-tight">
                   myfit<span className="text-forest">.</span>
                 </span>
               </Link>
@@ -219,7 +219,7 @@ export function AppShell({ title, subtitle, action, children }: AppShellProps) {
             </div>
 
             <div className="flex items-center gap-2.5">
-              {action}
+              {action && <div className="hidden lg:flex lg:items-center lg:gap-2">{action}</div>}
               <Link
                 href="/settings"
                 className="flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-3 transition hover:border-sage"
@@ -229,19 +229,20 @@ export function AppShell({ title, subtitle, action, children }: AppShellProps) {
                   {initial}
                 </span>
                 <span className="hidden text-[12px] font-medium text-ink sm:block">
-                  {state.profile.displayName}
+                  {state.profile.displayName || "Profile"}
                 </span>
               </Link>
             </div>
           </header>
 
-          {/* Mobile Page Heading */}
-          <div className="mb-6 lg:hidden">
+          {/* Mobile Page Heading + Actions */}
+          <div className="mb-5 lg:hidden">
             <p className="text-[11px] text-muted">{formatReadableDate(today)}</p>
-            <h1 className="mt-0.5 text-[22px] font-semibold tracking-[-0.03em] text-ink">
+            <h1 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-[-0.03em] text-ink">
               {title}
             </h1>
-            {subtitle && <p className="mt-1 text-[12px] text-muted">{subtitle}</p>}
+            {subtitle && <p className="mt-1 text-[12px] leading-relaxed text-muted">{subtitle}</p>}
+            {action && <div className="mt-3 flex flex-wrap gap-2">{action}</div>}
           </div>
 
           {/* Gentle Onboarding Banner */}
@@ -287,7 +288,7 @@ export function AppShell({ title, subtitle, action, children }: AppShellProps) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-[#FBFBF8]/95 px-2 py-2.5 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-line bg-[#FBFBF8]/95 px-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden"
       >
         {MOBILE_NAV.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
@@ -295,8 +296,8 @@ export function AppShell({ title, subtitle, action, children }: AppShellProps) {
             <Link
               key={href}
               href={href}
-              className={`flex min-w-[56px] flex-col items-center gap-1 rounded-xl px-2 py-1 text-[10px] transition ${
-                active ? "font-semibold text-forest" : "text-muted"
+              className={`flex min-w-[60px] flex-col items-center gap-0.5 rounded-2xl px-2.5 py-1.5 text-[10px] transition ${
+                active ? "bg-[#EAF0E8] font-semibold text-forest" : "text-muted"
               }`}
             >
               <Icon size={19} />
