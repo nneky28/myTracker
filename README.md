@@ -25,15 +25,7 @@ npm run build      # Production build
 
 MyFit Companion works immediately in **Local PWA mode** (`localStorage`) so you can log meals, water, weight, workouts, fasting, and sleep right away—even offline.
 
-To enable cloud authentication and multi-device sync with Supabase:
 
-1. Copy `.env.example` to `.env.local` and set:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-2. Run the SQL migrations in `supabase/migrations/` in order:
-   - `202612130001_initial_schema.sql`
-   - `202612130002_full_wellness_schema.sql`
-3. Every user-owned table has Row Level Security (RLS) enabled by default.
 
 ## Included capabilities (Layer 1 + Layer 2 + PWA)
 
