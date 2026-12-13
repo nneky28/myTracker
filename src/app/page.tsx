@@ -1,110 +1,591 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
-  Activity, Apple, ArrowDownRight, ArrowUpRight, Bell, CalendarDays,
-  ChevronDown, ChevronRight, CircleHelp, Droplets, Flame, Footprints,
-  Heart, Home, Leaf, Plus, Search, Settings, Sparkles, Target, TrendingUp,
-  Utensils, Weight, Zap
+  Activity,
+  ChevronRight,
+  Droplets,
+  Flame,
+  Footprints,
+  Heart,
+  Moon,
+  Plus,
+  Sparkles,
+  Target,
+  Timer,
+  Trash2,
+  Utensils,
+  Weight,
 } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { useWellness } from "@/lib/store";
+import {
+  buildWeeklyCheckIn,
+  shiftLocalDate,
+  sumDailyMeals,
+  sumMealNutrients,
+} from "@/lib/nutrition-engine";
 
-const week = [
-  { day: "M", date: "08", value: 72 }, { day: "T", date: "09", value: 55 },
-  { day: "W", date: "10", value: 82 }, { day: "T", date: "11", value: 64 },
-  { day: "F", date: "12", value: 92 }, { day: "S", date: "13", value: 45 },
-  { day: "S", date: "14", value: 0 }
-];
+export default function DashboardPage() {
+  const {
+    state,
+    today,
+    activeCalorieTarget,
+    activeMacroTargets,
+    activeWaterTargetMl,
+    addWater,
+    addWeight,
+    deleteMeal,
+  } = useWellness();
 
-const meals = [
-  { name: "Breakfast", detail: "Moi moi · 2 wraps", kcal: 280, time: "08:30 AM", icon: "🥣" },
-  { name: "Lunch", detail: "Jollof rice · Grilled chicken", kcal: 560, time: "01:15 PM", icon: "🍛" },
-  { name: "Snack", detail: "Watermelon · 1 bowl", kcal: 90, time: "03:40 PM", icon: "🍉" }
-];
+  const [showQuickWeight, setShowQuickWeight] = useState(false);
+  const [weightInput, setWeightInput] = useState(String(state.profile.currentWeightKg));
+  const [weightNote, setWeightNote] = useState("");
 
-export default function Dashboard() {
-  const [water, setWater] = useState(4);
-  const [active, setActive] = useState("Overview");
-  const [showMeal, setShowMeal] = useState(false);
-  const [mealName, setMealName] = useState("");
-  const [mealCalories, setMealCalories] = useState("");
-  const [extraMeals, setExtraMeals] = useState<{name:string;detail:string;kcal:number;time:string;icon:string}[]>([]);
-  const total = useMemo(() => 930 + extraMeals.reduce((sum, meal) => sum + meal.kcal, 0), [extraMeals]);
-  const remaining = Math.max(0, 1850 - total);
-  const nav = [
-    { label: "Overview", icon: Home }, { label: "Nutrition", icon: Apple },
-    { label: "Activity", icon: Activity }, { label: "Progress", icon: TrendingUp }
-  ];
+  const todayMeals = useMemo(
+    () => state.meals.filter((m) => m.localDate === today),
+    [state.meals, today]
+  );
+
+  const dailyNutrients = useMemo(
+    () => sumDailyMeals(state.meals, today),
+    [state.meals, today]
+  );
+
+  const todayWaterMl = useMemo(
+    () =>
+      state.waterLogs
+        .filter((w) => w.localDate === today)
+        .reduce((acc, w) => acc + w.amountMl, 0),
+    [state.waterLogs, today]
+  );
+
+  const sortedWeights = useMemo(
+    () => [...state.weightLogs].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt)),
+    [state.weightLogs]
+  );
+  const latestWeight = sortedWeights[0]?.weightKg ?? state.profile.currentWeightKg;
+  const startingWeight =
+    sortedWeights[sortedWeights.length - 1]?.weightKg ?? state.profile.startingWeightKg;
+  const weightDelta = Math.round((latestWeight - startingWeight) * 10) / 10;
+
+  // Last 7 days workout activity bars
+  const weeklyActivity = useMemo(() => {
+    return Array.from({ length: 7 }, (_, idx) => {
+      const dateStr = shiftLocalDate(today, idx - 6);
+      const mins = state.workouts
+        .filter((w) => w.localDate === dateStr)
+        .reduce((sum, w) => sum + w.durationMinutes, 0);
+      const dt = new Date(`${dateStr}T12:00:00Z`);
+      const dayLetter = new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        timeZone: "UTC",
+      })
+        .format(dt)
+        .slice(0, 1);
+      return { dateStr, dayLetter, mins };
+    });
+  }, [state.workouts, today]);
+
+  const weeklyWorkoutMinutes = weeklyActivity.reduce((s, d) => s + d.mins, 0);
+  const weeklyWorkoutCount = state.workouts.filter(
+    (w) => w.localDate >= shiftLocalDate(today, -6)
+  ).length;
+
+  const activeFast = state.fastingSessions.find((f) => f.status === "active");
+  const latestSleep = state.sleepLogs[0];
+
+  const weeklyCheckIn = useMemo(
+    () =>
+      buildWeeklyCheckIn({
+        today,
+        meals: state.meals,
+        waterLogs: state.waterLogs,
+        weightLogs: state.weightLogs,
+        workouts: state.workouts,
+        waterTargetMl: activeWaterTargetMl,
+      }),
+    [today, state.meals, state.waterLogs, state.weightLogs, state.workouts, activeWaterTargetMl]
+  );
+
+  const remainingKcal = Math.max(0, activeCalorieTarget - dailyNutrients.calories);
+  const caloriePct = Math.min(100, Math.round((dailyNutrients.calories / Math.max(1, activeCalorieTarget)) * 100));
+  const waterPct = Math.min(100, Math.round((todayWaterMl / Math.max(1, activeWaterTargetMl)) * 100));
+
+  // Contextual, non-diagnostic insight derived strictly from actual logged records
+  const wellnessInsight = useMemo(() => {
+    if (todayMeals.length === 0) {
+      return "You haven't logged a meal today yet. Starting with a single entry helps build clarity without pressure.";
+    }
+    if (dailyNutrients.protein < activeMacroTargets.protein * 0.5 && dailyNutrients.calories > activeCalorieTarget * 0.45) {
+      return `Protein is at ${dailyNutrients.protein}g of your ${activeMacroTargets.protein}g target so far. Adding lean protein like grilled fish, eggs, beans, or moi moi can support fullness.`;
+    }
+    if (todayWaterMl < activeWaterTargetMl * 0.5) {
+      return `You've logged ${(todayWaterMl / 1000).toFixed(2)} L of water today. A quick glass before your next meal is an easy hydration boost.`;
+    }
+    if (dailyNutrients.fibre >= activeMacroTargets.fibre * 0.7) {
+      return `Great fibre intake today (${dailyNutrients.fibre}g logged), which supports steady energy and satiety.`;
+    }
+    return `You've logged ${todayMeals.length} meal${todayMeals.length === 1 ? "" : "s"} and ${(todayWaterMl / 1000).toFixed(2)} L of water today. Consistent check-ins build sustainable progress.`;
+  }, [
+    todayMeals.length,
+    dailyNutrients,
+    activeMacroTargets.protein,
+    activeMacroTargets.fibre,
+    activeCalorieTarget,
+    todayWaterMl,
+    activeWaterTargetMl,
+  ]);
+
+  const greeting = useMemo(() => {
+    const hr = new Date().getHours();
+    if (hr < 12) return "Good morning";
+    if (hr < 17) return "Good afternoon";
+    return "Good evening";
+  }, []);
+
+  const handleQuickWeightSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(weightInput);
+    if (Number.isNaN(val) || val <= 20 || val >= 400) return;
+    addWeight(val, today, weightNote);
+    setWeightNote("");
+    setShowQuickWeight(false);
+  };
 
   return (
-    <main className="min-h-screen bg-canvas">
-      <div className="mx-auto flex min-h-screen max-w-[1440px]">
-        <aside className="hidden w-[238px] shrink-0 flex-col border-r border-line bg-[#FBFBF7] px-6 py-8 lg:flex">
-          <div className="mb-14 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-forest text-white"><Leaf size={21}/></div>
-            <div><p className="text-[15px] font-semibold tracking-tight text-ink">myfit<span className="text-forest">.</span></p><p className="text-[10px] tracking-[.18em] text-muted">COMPANION</p></div>
-          </div>
-          <p className="mb-4 px-3 text-[10px] font-semibold uppercase tracking-[.18em] text-[#A1AAA1]">Workspace</p>
-          <nav className="space-y-1">
-            {nav.map(({label,icon:Icon}) => <button key={label} onClick={()=>setActive(label)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] transition ${active===label ? "bg-[#EAF0E8] font-semibold text-forest" : "text-[#778279] hover:bg-[#F1F3ED]"}`}><Icon size={17}/>{label}{active===label && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-forest"/>}</button>)}
-          </nav>
-          <p className="mb-4 mt-10 px-3 text-[10px] font-semibold uppercase tracking-[.18em] text-[#A1AAA1]">Personal</p>
-          <button className="flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] text-[#778279]"><Target size={17}/>My goals</button>
-          <button className="flex items-center gap-3 rounded-xl px-3 py-3 text-[13px] text-[#778279]"><CalendarDays size={17}/>My routine</button>
-          <div className="mt-auto rounded-2xl bg-[#EFF3EC] p-4">
-            <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-xl bg-white text-forest"><Sparkles size={16}/></div>
-            <p className="text-[12px] font-semibold text-forest">Small steps count.</p>
-            <p className="mt-1 text-[11px] leading-5 text-[#738176]">Consistency is built one thoughtful choice at a time.</p>
-          </div>
-          <button className="mt-5 flex items-center gap-3 px-3 text-[12px] text-muted"><Settings size={16}/> Settings</button>
-        </aside>
-
-        <section className="min-w-0 flex-1 px-5 pb-12 pt-6 sm:px-8 lg:px-10 lg:pt-9">
-          <header className="mb-9 flex items-center justify-between">
-            <div className="flex items-center gap-3 lg:hidden"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest text-white"><Leaf size={19}/></div><span className="font-semibold">myfit<span className="text-forest">.</span></span></div>
-            <div className="hidden lg:block"><p className="text-[12px] text-muted">Sunday, December 13, 2026</p><h1 className="mt-1 text-[25px] font-semibold tracking-[-.04em] text-ink">Your wellness overview</h1></div>
-            <div className="flex items-center gap-3"><button aria-label="Search" className="hidden h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-muted sm:flex"><Search size={17}/></button><button aria-label="Notifications" className="relative flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-muted"><Bell size={17}/><span className="absolute right-[9px] top-[8px] h-1.5 w-1.5 rounded-full bg-[#D58D63]"/></button><button className="flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-3"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E7EDE4] text-[11px] font-semibold text-forest">N</span><span className="hidden text-[12px] font-medium sm:block">My profile</span><ChevronDown size={14} className="text-muted"/></button></div>
-          </header>
-
-          <div className="mb-7 lg:hidden"><p className="text-[12px] text-muted">Sunday, December 13, 2026</p><h1 className="mt-1 text-[24px] font-semibold tracking-[-.04em]">Your wellness overview</h1></div>
-          <div className="mb-8 flex items-end justify-between"><div><p className="text-[13px] text-muted">Good evening 👋</p><h2 className="mt-1 text-[22px] font-semibold tracking-[-.04em] sm:text-[25px]">A little progress, every day.</h2><p className="mt-2 text-[12px] text-muted">Here’s how you’re taking care of yourself today.</p></div><button className="hidden items-center gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-[11px] font-medium text-[#647168] sm:flex"><CalendarDays size={14}/> Today <ChevronDown size={13}/></button></div>
-
-          <div className="grid gap-4 xl:grid-cols-[1.55fr_1fr]">
-            <div className="rounded-[22px] bg-forest p-5 text-white shadow-soft sm:p-7">
-              <div className="flex items-start justify-between"><div><p className="text-[12px] text-[#C6D5C9]">Your daily energy</p><p className="mt-2 text-[34px] font-semibold tracking-[-.05em]">{total.toLocaleString()} <span className="text-[13px] font-normal text-[#C6D5C9]">kcal eaten</span></p></div><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10"><Flame size={19}/></div></div>
-              <div className="mt-6 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-[#C4D7B9]" style={{width:`${Math.min(100,total/1850*100)}%`}}/></div>
-              <div className="mt-3 flex justify-between text-[11px] text-[#C6D5C9]"><span>0 kcal</span><span>Daily target · 1,850 kcal</span></div>
-              <div className="mt-6 grid grid-cols-3 gap-3 border-t border-white/15 pt-5"><div><p className="text-[21px] font-semibold">{remaining.toLocaleString()}</p><p className="mt-1 text-[10px] text-[#C6D5C9]">Remaining</p></div><div><p className="text-[21px] font-semibold">62g</p><p className="mt-1 text-[10px] text-[#C6D5C9]">Protein</p></div><div><p className="text-[21px] font-semibold">84g</p><p className="mt-1 text-[10px] text-[#C6D5C9]">Carbs</p></div></div>
-            </div>
-            <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
-              <div className="flex items-center justify-between"><div><p className="text-[12px] text-muted">Hydration</p><h3 className="mt-1 text-[19px] font-semibold tracking-tight">Water intake</h3></div><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#EDF4F5] text-[#6D9CA3]"><Droplets size={19}/></div></div>
-              <div className="mt-5 flex items-end gap-2"><span className="text-[34px] font-semibold tracking-[-.05em]">{water * 250 / 1000}</span><span className="mb-1 text-[12px] text-muted">/ 2.5 L</span></div>
-              <div className="mt-4 flex gap-1.5">{Array.from({length:10},(_,i)=><div key={i} className={`h-2 flex-1 rounded-full ${i<water ? "bg-[#86B3B5]" : "bg-[#E9EFED]"}`}/>)}</div>
-              <div className="mt-5 flex items-center justify-between"><p className="text-[11px] text-muted">{water*250} ml logged</p><button onClick={()=>setWater(v=>Math.min(10,v+1))} className="flex items-center gap-1.5 rounded-full bg-[#EDF4F1] px-3 py-2 text-[11px] font-semibold text-forest hover:bg-[#E0EBE4]"><Plus size={14}/> Add glass</button></div>
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-4 lg:grid-cols-3">
-            <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft lg:col-span-2 sm:p-6">
-              <div className="flex items-center justify-between"><div><p className="text-[12px] text-muted">Your activity</p><h3 className="mt-1 text-[17px] font-semibold">Movement this week</h3></div><button className="text-[11px] font-medium text-forest">View details <ChevronRight size={13} className="inline"/></button></div>
-              <div className="mt-7 flex h-[132px] items-end justify-between gap-3">{week.map((d,i)=><div key={i} className="flex flex-1 flex-col items-center gap-2"><div className="flex h-[100px] w-full items-end justify-center rounded-t-lg bg-[#F4F6F1]"><div className={`w-full max-w-[24px] rounded-t-md ${i===6 ? "bg-[#DDE6DA]" : "bg-[#A9BCA8]"}`} style={{height:`${d.value || 8}%`}}/></div><span className="text-[10px] text-muted">{d.day}</span></div>)}</div>
-              <div className="mt-4 flex items-center gap-2 text-[11px] text-muted"><Footprints size={14} className="text-forest"/> Keep finding moments to move. It all adds up.</div>
-            </div>
-            <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6"><p className="text-[12px] text-muted">Your latest check-in</p><h3 className="mt-1 text-[17px] font-semibold">Weight progress</h3><div className="mt-5 flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F0F3EC] text-forest"><Weight size={19}/></div><div><p className="text-[25px] font-semibold tracking-[-.04em]">85.0 <span className="text-[12px] font-normal text-muted">kg</span></p><p className="text-[10px] text-muted">Starting point</p></div></div><div className="mt-5 rounded-xl bg-[#F4F6F1] p-3"><div className="flex items-center gap-2 text-[11px] text-forest"><Target size={14}/> <span className="font-semibold">65 kg goal</span></div><p className="mt-1 text-[10px] text-muted">Your journey is yours. Focus on steady progress.</p></div><button className="mt-4 w-full rounded-xl border border-line py-2.5 text-[11px] font-semibold text-forest">Log today’s weight <Plus size={13} className="ml-1 inline"/></button></div>
-          </div>
-
-          <div className="mt-5 grid gap-4 xl:grid-cols-[1.3fr_1fr]">
-            <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
-              <div className="flex items-center justify-between"><div><p className="text-[12px] text-muted">Food diary</p><h3 className="mt-1 text-[17px] font-semibold">Today’s meals</h3></div><button onClick={()=>setShowMeal(v=>!v)} className="flex items-center gap-1.5 rounded-full bg-[#EDF3EB] px-3 py-2 text-[11px] font-semibold text-forest"><Plus size={14}/> Add meal</button></div>
-              {showMeal && <form onSubmit={e=>{e.preventDefault();if(!mealName.trim()||!mealCalories)return;setExtraMeals(v=>[...v,{name:mealName,detail:"Added just now",kcal:Number(mealCalories),time:"Just now",icon:"🍽️"}]);setMealName("");setMealCalories("");setShowMeal(false);}} className="mt-4 grid gap-2 rounded-xl bg-[#F6F7F2] p-3 sm:grid-cols-[1fr_110px_auto]"><input value={mealName} onChange={e=>setMealName(e.target.value)} placeholder="Meal or food name" className="min-w-0 rounded-lg border border-line bg-white px-3 py-2 text-[12px] outline-none focus:border-sage"/><input value={mealCalories} onChange={e=>setMealCalories(e.target.value)} type="number" min="0" placeholder="Calories" className="rounded-lg border border-line bg-white px-3 py-2 text-[12px] outline-none focus:border-sage"/><button className="rounded-lg bg-forest px-3 py-2 text-[11px] font-semibold text-white">Save</button></form>}
-              <div className="mt-4 divide-y divide-line">{[...meals,...extraMeals].map((m,i)=><div key={i} className="flex items-center gap-3 py-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5F5EF] text-[19px]">{m.icon}</div><div className="min-w-0 flex-1"><p className="text-[12px] font-semibold">{m.name}</p><p className="mt-1 truncate text-[10px] text-muted">{m.detail}</p></div><div className="text-right"><p className="text-[12px] font-semibold">{m.kcal} kcal</p><p className="mt-1 text-[10px] text-muted">{m.time}</p></div></div>)}</div>
-              <button className="mt-3 text-[11px] font-semibold text-forest">Open food diary <ChevronRight size={13} className="inline"/></button>
-            </div>
-            <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6"><div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0F3EC] text-forest"><Heart size={17}/></div><div><p className="text-[12px] text-muted">A gentle reminder</p><h3 className="text-[15px] font-semibold">Wellness note</h3></div></div><p className="mt-5 text-[14px] leading-6 text-[#526057]">You don’t need a perfect day to make progress. Eat well, move in a way that feels good, stay hydrated and give yourself room to rest.</p><div className="mt-5 flex items-center gap-2 text-[10px] font-medium text-forest"><Sparkles size={13}/> A little consistency goes a long way.</div></div>
-          </div>
-          <footer className="mt-10 flex items-center justify-between border-t border-line pt-5 text-[10px] text-[#98A198]"><span>MyFit Companion · Your wellness, your pace.</span><span className="hidden sm:block">Made for mindful progress</span></footer>
-        </section>
+    <AppShell
+      title="Your wellness overview"
+      subtitle={`${greeting}, ${state.profile.displayName}. Here is how today is shaping up.`}
+    >
+      {/* Quick Actions Strip */}
+      <div className="mb-6 flex flex-wrap gap-2">
+        <Link
+          href="/nutrition"
+          className="inline-flex items-center gap-1.5 rounded-full bg-forest px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#1B3C2E]"
+        >
+          <Plus size={14} /> Log food
+        </Link>
+        <button
+          onClick={() => addWater(250, today)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+        >
+          <Droplets size={14} className="text-[#5C9197]" /> +250 ml water
+        </button>
+        <button
+          onClick={() => setShowQuickWeight((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+        >
+          <Weight size={14} className="text-forest" /> Log weight
+        </button>
+        <Link
+          href="/activity"
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+        >
+          <Activity size={14} className="text-forest" /> Record workout
+        </Link>
+        {state.profile.fastingEnabled && (
+          <Link
+            href="/fasting"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+          >
+            <Timer size={14} className="text-forest" />
+            {activeFast ? "Fasting active" : "Optional fast"}
+          </Link>
+        )}
+        <Link
+          href="/activity?tab=sleep"
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-ink transition hover:border-sage"
+        >
+          <Moon size={14} className="text-forest" /> Log sleep
+        </Link>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-line bg-[#FBFBF8]/95 px-3 py-3 backdrop-blur lg:hidden">{nav.map(({label,icon:Icon})=><button key={label} onClick={()=>setActive(label)} className={`flex flex-col items-center gap-1 text-[9px] ${active===label?"font-semibold text-forest":"text-muted"}`}><Icon size={18}/>{label}</button>)}</nav>
-    </main>
+
+      {/* Inline Quick Weight Form */}
+      {showQuickWeight && (
+        <form
+          onSubmit={handleQuickWeightSave}
+          className="mb-6 grid gap-3 rounded-2xl border border-line bg-white p-4 shadow-soft sm:grid-cols-[140px_1fr_auto]"
+        >
+          <input
+            type="number"
+            step="0.1"
+            min="25"
+            max="350"
+            value={weightInput}
+            onChange={(e) => setWeightInput(e.target.value)}
+            placeholder="Weight (kg)"
+            className="rounded-xl border border-line bg-canvas px-3 py-2 text-[13px] outline-none focus:border-forest"
+            required
+          />
+          <input
+            type="text"
+            value={weightNote}
+            onChange={(e) => setWeightNote(e.target.value)}
+            placeholder="Optional note (e.g. morning check-in)"
+            className="rounded-xl border border-line bg-canvas px-3 py-2 text-[13px] outline-none focus:border-forest"
+          />
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              className="rounded-xl bg-forest px-4 py-2 text-[12px] font-semibold text-white"
+            >
+              Save check-in
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQuickWeight(false)}
+              className="rounded-xl border border-line px-3 py-2 text-[12px] text-muted"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Row 1: Daily Nutrition + Hydration */}
+      <div className="grid gap-4 xl:grid-cols-[1.55fr_1fr]">
+        <div className="rounded-[22px] bg-forest p-5 text-white shadow-soft sm:p-7">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-[12px] text-[#C6D5C9]">Daily nutrition estimate</p>
+              <p className="mt-1.5 text-[34px] font-semibold tracking-[-0.04em]">
+                {dailyNutrients.calories.toLocaleString()}{" "}
+                <span className="text-[13px] font-normal text-[#C6D5C9]">
+                  / {activeCalorieTarget.toLocaleString()} kcal
+                </span>
+              </p>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10">
+              <Flame size={19} />
+            </div>
+          </div>
+
+          <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-[#C4D7B9] transition-all duration-300"
+              style={{ width: `${caloriePct}%` }}
+            />
+          </div>
+          <div className="mt-2.5 flex justify-between text-[11px] text-[#C6D5C9]">
+            <span>{caloriePct}% of daily estimate</span>
+            <span>{remainingKcal.toLocaleString()} kcal estimated allowance left</span>
+          </div>
+
+          {/* 4 Macros: Protein, Carbs, Fat, Fibre */}
+          <div className="mt-6 grid grid-cols-2 gap-3 border-t border-white/15 pt-5 sm:grid-cols-4">
+            {[
+              { label: "Protein", val: dailyNutrients.protein, target: activeMacroTargets.protein },
+              { label: "Carbs", val: dailyNutrients.carbs, target: activeMacroTargets.carbs },
+              { label: "Fat", val: dailyNutrients.fat, target: activeMacroTargets.fat },
+              { label: "Fibre", val: dailyNutrients.fibre, target: activeMacroTargets.fibre },
+            ].map((m) => (
+              <div key={m.label}>
+                <p className="text-[18px] font-semibold">
+                  {m.val}g{" "}
+                  <span className="text-[11px] font-normal text-[#B8CABD]">/ {m.target}g</span>
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#C6D5C9]">{m.label}</p>
+                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-[#A9BCA8]"
+                    style={{ width: `${Math.min(100, (m.val / Math.max(1, m.target)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Hydration Card */}
+        <div className="flex flex-col justify-between rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[12px] text-muted">Hydration</p>
+                <h2 className="mt-0.5 text-[18px] font-semibold tracking-tight">Water intake</h2>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#EDF4F5] text-[#5C9197]">
+                <Droplets size={19} />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-end gap-2">
+              <span className="text-[32px] font-semibold tracking-[-0.04em]">
+                {(todayWaterMl / 1000).toFixed(2)}
+              </span>
+              <span className="mb-1 text-[12px] text-muted">
+                / {(activeWaterTargetMl / 1000).toFixed(1)} L ({waterPct}%)
+              </span>
+            </div>
+
+            <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-[#EBF1F0]">
+              <div
+                className="h-full rounded-full bg-[#77A9AD] transition-all duration-300"
+                style={{ width: `${waterPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <p className="mb-2 text-[11px] text-muted">Quick add</p>
+            <div className="flex flex-wrap gap-2">
+              {state.preferences.waterContainersMl.map((ml) => (
+                <button
+                  key={ml}
+                  onClick={() => addWater(ml, today)}
+                  className="rounded-full bg-[#EDF4F1] px-3 py-1.5 text-[11px] font-semibold text-forest transition hover:bg-[#DCE9E1]"
+                >
+                  +{ml} ml
+                </button>
+              ))}
+            </div>
+            <Link
+              href="/progress?tab=hydration"
+              className="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold text-forest hover:underline"
+            >
+              Hydration history <ChevronRight size={13} />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Movement + Weight */}
+      <div className="mt-5 grid gap-4 lg:grid-cols-3">
+        <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[12px] text-muted">Movement & recovery</p>
+              <h2 className="mt-0.5 text-[17px] font-semibold">Activity this week</h2>
+            </div>
+            <Link
+              href="/activity"
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-forest hover:underline"
+            >
+              Open activity <ChevronRight size={14} />
+            </Link>
+          </div>
+
+          <div className="mt-6 flex h-[126px] items-end justify-between gap-2.5">
+            {weeklyActivity.map((d) => {
+              const barPct = Math.min(100, Math.max(8, Math.round((d.mins / 60) * 100)));
+              return (
+                <div key={d.dateStr} className="flex flex-1 flex-col items-center gap-2">
+                  <div className="flex h-[96px] w-full items-end justify-center rounded-t-xl bg-[#F4F6F1]">
+                    <div
+                      title={`${d.mins} min`}
+                      className={`w-full max-w-[28px] rounded-t-lg transition-all ${
+                        d.mins > 0 ? "bg-forest/80" : "bg-[#DFE7DC]"
+                      }`}
+                      style={{ height: `${d.mins > 0 ? barPct : 10}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] font-medium text-muted">{d.dayLetter}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3.5 text-[12px] text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <Footprints size={14} className="text-forest" />
+              {weeklyWorkoutCount} session{weeklyWorkoutCount === 1 ? "" : "s"} ·{" "}
+              {weeklyWorkoutMinutes} min this week
+            </span>
+            {latestSleep && (
+              <span className="inline-flex items-center gap-1.5">
+                <Moon size={14} className="text-forest" />
+                Last sleep: {(latestSleep.durationMinutes / 60).toFixed(1)} hrs
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Weight Card */}
+        <div className="flex flex-col justify-between rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
+          <div>
+            <p className="text-[12px] text-muted">Latest check-in</p>
+            <h2 className="mt-0.5 text-[17px] font-semibold">Weight progress</h2>
+
+            <div className="mt-5 flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F0F3EC] text-forest">
+                <Weight size={19} />
+              </div>
+              <div>
+                <p className="text-[26px] font-semibold tracking-[-0.04em]">
+                  {latestWeight.toFixed(1)}{" "}
+                  <span className="text-[12px] font-normal text-muted">kg</span>
+                </p>
+                <p className="text-[11px] text-muted">
+                  {weightDelta === 0
+                    ? "Baseline recorded"
+                    : `${weightDelta > 0 ? "+" : ""}${weightDelta} kg since start (${startingWeight} kg)`}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl bg-[#F4F6F1] p-3">
+              <div className="flex items-center gap-2 text-[12px] text-forest">
+                <Target size={14} />
+                <span className="font-semibold">{state.profile.targetWeightKg} kg goal reference</span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                Daily scale shifts naturally reflect water, digestion, and hormones. Focus on the
+                overall trend.
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/progress"
+            className="mt-4 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-line py-2.5 text-[12px] font-semibold text-forest transition hover:bg-[#F5F7F2]"
+          >
+            View weight chart <ChevronRight size={14} />
+          </Link>
+        </div>
+      </div>
+
+      {/* Row 3: Today's Meals + Contextual Wellness Note */}
+      <div className="mt-5 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+        <div className="rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[12px] text-muted">Food diary</p>
+              <h2 className="mt-0.5 text-[17px] font-semibold">Today’s meals</h2>
+            </div>
+            <Link
+              href="/nutrition"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#EDF3EB] px-3.5 py-2 text-[12px] font-semibold text-forest transition hover:bg-[#DFEBE0]"
+            >
+              <Plus size={14} /> Log meal
+            </Link>
+          </div>
+
+          {todayMeals.length === 0 ? (
+            <div className="mt-5 rounded-2xl border border-dashed border-line bg-canvas/60 p-6 text-center">
+              <Utensils size={20} className="mx-auto text-muted" />
+              <p className="mt-2 text-[13px] font-medium text-ink">No meals logged today yet</p>
+              <p className="mt-1 text-[12px] text-muted">
+                Search Nigerian & international foods with familiar serving units like wraps, ladles,
+                and bowls.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-line">
+              {todayMeals.map((meal) => {
+                const totals = sumMealNutrients(meal);
+                return (
+                  <div key={meal.id} className="flex items-center gap-3 py-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F5EF] text-[12px] font-semibold uppercase text-forest">
+                      {meal.mealType.slice(0, 2)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-semibold text-ink">{meal.name}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-muted">
+                        {meal.items.map((i) => `${i.foodName} (${i.quantity} × ${i.servingUnit})`).join(" · ")}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[13px] font-semibold text-ink">{totals.calories} kcal</p>
+                      <p className="mt-0.5 text-[10px] text-muted">
+                        P {totals.protein}g · C {totals.carbs}g · F {totals.fat}g
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => deleteMeal(meal.id)}
+                      aria-label={`Delete ${meal.name}`}
+                      className="ml-1 rounded-lg p-1.5 text-muted transition hover:bg-[#F7EFEF] hover:text-[#A44A4A]"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <Link
+            href="/nutrition"
+            className="mt-4 inline-flex items-center gap-1 text-[12px] font-semibold text-forest hover:underline"
+          >
+            Open full food diary & Nigerian food search <ChevronRight size={14} />
+          </Link>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F0F3EC] text-forest">
+                <Heart size={17} />
+              </div>
+              <div>
+                <p className="text-[12px] text-muted">Based on your records</p>
+                <h2 className="text-[15px] font-semibold">Wellness note</h2>
+              </div>
+            </div>
+            <p className="mt-5 text-[14px] leading-6 text-[#4D5B52]">{wellnessInsight}</p>
+          </div>
+          <div className="mt-6 flex items-center gap-2 rounded-xl bg-[#F4F7F2] px-3.5 py-2.5 text-[11px] font-medium text-forest">
+            <Sparkles size={14} />
+            <span>Unused calorie allowance is never a requirement to eat less.</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Weekly Check-in Summary */}
+      <div className="mt-5 rounded-[22px] border border-line bg-white p-5 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[12px] text-muted">7-day calm check-in</p>
+            <h2 className="mt-0.5 text-[16px] font-semibold">Your weekly rhythm</h2>
+          </div>
+          <Link
+            href="/progress"
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-forest hover:underline"
+          >
+            Full analytics <ChevronRight size={14} />
+          </Link>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl bg-[#F5F7F2] p-3.5">
+            <p className="text-[11px] text-muted">7-day avg energy</p>
+            <p className="mt-1 text-[18px] font-semibold text-forest">
+              {weeklyCheckIn.avgCalories > 0 ? `${weeklyCheckIn.avgCalories} kcal` : "—"}
+            </p>
+            <p className="text-[10px] text-muted">Avg protein: {weeklyCheckIn.avgProteinG}g</p>
+          </div>
+          <div className="rounded-xl bg-[#F5F7F2] p-3.5">
+            <p className="text-[11px] text-muted">7-day avg weight</p>
+            <p className="mt-1 text-[18px] font-semibold text-ink">
+              {weeklyCheckIn.currentWeekAvgWeightKg !== null
+                ? `${weeklyCheckIn.currentWeekAvgWeightKg} kg`
+                : "—"}
+            </p>
+            <p className="text-[10px] text-muted">
+              {weeklyCheckIn.weightTrendDeltaKg !== null
+                ? `${weeklyCheckIn.weightTrendDeltaKg > 0 ? "+" : ""}${weeklyCheckIn.weightTrendDeltaKg} kg vs prior wk`
+                : "Steady tracking"}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#F5F7F2] p-3.5">
+            <p className="text-[11px] text-muted">Hydrated days</p>
+            <p className="mt-1 text-[18px] font-semibold text-ink">
+              {weeklyCheckIn.daysHydrated} / 7
+            </p>
+            <p className="text-[10px] text-muted">Reached 80%+ of water goal</p>
+          </div>
+          <div className="rounded-xl bg-[#F5F7F2] p-3.5">
+            <p className="text-[11px] text-muted">Movement sessions</p>
+            <p className="mt-1 text-[18px] font-semibold text-ink">
+              {weeklyCheckIn.workoutSessions}
+            </p>
+            <p className="text-[10px] text-muted">
+              {weeklyCheckIn.daysMealsLogged}/7 days with meals logged
+            </p>
+          </div>
+        </div>
+      </div>
+    </AppShell>
   );
 }
